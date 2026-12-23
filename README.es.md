@@ -30,6 +30,10 @@ dotnet build Interpreter.Core.csproj -c Release -f net10.0 -p:TargetFrameworks=n
 Los demás repositorios lo referencian como hermano (`../Core/Interpreter.Core.csproj`): Parser, Interpreter y, a través de
 ellos, la app. `Kmila/build.sh` clona todos los repositorios lado a lado.
 
+## Referencia
+
+[docs/reference.md](docs/reference.md) (en inglés): namespaces, las reglas que guardan las pruebas, el contrato de errores y quién lo usa.
+
 ## Licencia
 
 MIT, ver [LICENSE](LICENSE).
