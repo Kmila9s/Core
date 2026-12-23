@@ -2,8 +2,6 @@ using Interpreter.Ir;
 using Interpreter.Engine.Execution;
 using Interpreter.Engine.Models;
 using Interpreter.Ir.Statements;
-using Interpreter.Vhdl.Models;
-using Interpreter.Vhdl.Lowering;
 
 namespace Interpreter.Engine;
 

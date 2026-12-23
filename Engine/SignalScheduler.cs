@@ -23,7 +23,7 @@ public readonly record struct AssignedElement(object? Value, long AfterFs);
 /// transactions); assignments edit the waveform (transport, inertial with
 /// pulse rejection), the transactions mature at their time, and the signal
 /// takes the resolution of all its drivers: the IEEE 1164 table for
-/// std_logic-based types (<see cref="StdLogic.Resolve"/>), and an error for
+/// std_logic-based types (VHDL's <c>StdLogic.Resolve</c>), and an error for
 /// an unresolved type with more than one driver («several sources»).
 /// </summary>
 /// <remarks>

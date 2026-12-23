@@ -7,7 +7,7 @@ namespace Interpreter.Engine;
 /// How a run's values start (v3.2.5 D1): the <see cref="InitialValuePolicy"/> for objects declared
 /// without <c>:=</c>, the objects left to their driver (clocks, stimulated ports) and the values set
 /// before time 0 (port initials). The engine starts each run from it
-/// (<see cref="DeltaCycleEngine.Initialize(IrDesign, RunSeed?)"/>).
+/// (<see cref="DeltaCycleEngine.Initialize(IrDesign, RunSeed?, SimulationContext?)"/>).
 /// </summary>
 /// <param name="Policy">The policy for objects declared without <c>:=</c>.</param>
 public sealed record RunSeed(InitialValuePolicy Policy)

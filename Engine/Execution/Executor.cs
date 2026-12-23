@@ -1,6 +1,5 @@
 using Interpreter.Engine.Models;
 using Interpreter.Ir.Statements;
-using Interpreter.Vhdl.Models;
 
 namespace Interpreter.Engine.Execution;
 
@@ -255,8 +254,8 @@ internal sealed class Executor
     /// run or a cancellation): it must say where (G145, rule 25). One an inner executor located (a function's)
     /// is one too: it learns this executor's process.
     /// </summary>
-    private static bool IsKmilaFailure(Exception e) => e is not (SimulationRuntimeException or Parser.Models.ParserException
-        or DeltaLimitExceededException or FunctionEndedRun or OperationCanceledException);
+    private static bool IsKmilaFailure(Exception e) => e is not (SourceException or DeltaLimitExceededException
+        or FunctionEndedRun or OperationCanceledException);
 
     /// <summary>
     /// <paramref name="failure"/> located at the statement that was running when it was thrown (the stack is

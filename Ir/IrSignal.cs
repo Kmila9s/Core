@@ -1,5 +1,3 @@
-using Parser.Models;
-
 namespace Interpreter.Ir;
 
 /// <summary>The direction of a port.</summary>
@@ -49,7 +47,7 @@ public enum IrTypeKind
     Integer,
     /// <summary>An enumeration (<see cref="IrSignal.EnumLiterals"/>).</summary>
     Enum,
-    /// <summary>A record (<see cref="IrSignal.Layout"/>).</summary>
+    /// <summary>A record (its fields: <see cref="IrType.RecordLeaves"/> of <see cref="IrSignal.DeclaredType"/>).</summary>
     Record,
     /// <summary>An array of elements that are not plain logic values (memories, arrays of records).</summary>
     Array,
@@ -71,7 +69,7 @@ public sealed record IrRange(int Left, int Right, bool Downto);
 /// <summary>
 /// One object of a design (port, generic, signal, constant or process variable) as plain,
 /// language-neutral data: what it is and its shape, never its value. A front-end produces it
-/// (<see cref="Interpreter.Vhdl.Lowering.VhdlDesignAdapter"/>); the run holds the value elsewhere (the engine's
+/// (VHDL's <c>Interpreter.Vhdl.Lowering.VhdlDesignAdapter</c>); the run holds the value elsewhere (the engine's
 /// store; until v3.2.5, the parsed object). Compared by reference: two
 /// objects with the same shape are different objects.
 /// </summary>
@@ -105,9 +103,6 @@ public sealed class IrSignal
     public IrPlace? Place { get; init; }
     /// <summary>True for a vector read as a signed number (VHDL <c>signed</c>).</summary>
     public bool Signed { get; init; }
-
-    /// <summary>The fields of a record (<see cref="IrTypeKind.Record"/>), or null.</summary>
-    public RecordLayout? Layout { get; init; }
 
     /// <summary>The literals of an enumeration (<see cref="IrTypeKind.Enum"/>), or null.</summary>
     public IReadOnlyList<string>? EnumLiterals { get; init; }

@@ -1,6 +1,5 @@
 using Interpreter.Ir.Expressions;
 using Interpreter.Engine.Execution;
-using Interpreter.Vhdl.Lowering;
 
 namespace Interpreter.Ir.Statements;
 
