@@ -19,7 +19,7 @@ Interpreter.Engine.Models    Engine/Models/     SimTime, SimulationConfig, Simul
 Interpreter.Ir.*             Ir/                the language-neutral design (IrDesign, IrExpr, IrStatement, IrValue, IrType
                                                 with RecordLeaves, IrLogicSystem, IrTime, IrCodec, IrNames) and the contracts
                                                 a front-end implements: IrRuntime (one per load: StartRun, DeclareDrivers,
-                                                Elaboration), IrCells (a design's objects), IrScope (opaque), IIrLineMap and
+                                                Elaboration, Names, Operators), IIrOperatorRules, IrCells (a design's objects), IrScope (opaque), IIrLineMap and
                                                 the statement views (IIrAssignView, IIrWaveform, IIrWaitSensitivity,
                                                 IIrProcedureCall, …)
 ```
@@ -34,6 +34,15 @@ Interpreter.Ir.*             Ir/                the language-neutral design (IrD
   implementation); the sources of `Engine/` and `Ir/` name no VHDL type either (`AllowedVhdlSourceLines` is empty).
 - `IdentifierComparisonTests`: names are compared only through `IrNames` (case-sensitive or not, by language); the few literal
   comparisons left in `Ir/` are listed with their count.
+
+## Language rules
+
+What depends on the language reaches the readers outside its front-end (synthesis, the waveform writer, the app) through the
+load or the design, never as a fixed rule in Core: how identifiers compare (`IrRuntime.Names`, an `IrNames`), how drivers
+resolve and what an edge is (`IrDesign.Logic`, an `IrLogicSystem`), and since v3.3.3 N4 what operators do
+(`IrRuntime.Operators`, an `IIrOperatorRules`: the width of a result as the operator alone determines it, and the integer
+arithmetic constants fold with). `IrOps` keeps only what the IR itself knows (`IsComparison`). Integer constants are the IR's:
+`IrConst.Integer(n)` builds one (32 bits), `IrCodec.TryInteger` reads the integer a value holds.
 
 ## Errors
 
