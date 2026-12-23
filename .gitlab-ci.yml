@@ -1,0 +1,26 @@
+include:
+    - project: 'kmila-9s/ci-templates'
+      file: '/auto-merge.yml'
+    - project: 'kmila-9s/ci-templates'
+      file: '/release.yml'
+    - project: 'kmila-9s/ci-templates'
+      file: '/commit-guard.yml'
+    - project: 'kmila-9s/ci-templates'
+      file: '/downstream-fanout.yml'
+
+stages:
+    - test
+    - merge
+    - release
+    - fanout
+
+variables:
+    GIT_DEPTH: "20"
+
+# Core references no other repository: it builds alone (v3.3.3 N1). Its consumers (Parser, Interpreter and every repository
+# above them) clone it as a sibling (ci-templates/siblings.yml); the engine suites run in kmila-9s/Tests.
+build:
+    stage: test
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    script:
+        - dotnet build Interpreter.Core.csproj -c Release -f net10.0 -p:TargetFrameworks=net10.0

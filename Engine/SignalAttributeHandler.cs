@@ -1,6 +1,5 @@
 using Interpreter.Ir;
 using Interpreter.Engine.Models;
-using Interpreter.Vhdl.Models;
 
 namespace Interpreter.Engine;
 
@@ -27,7 +26,7 @@ public class SignalAttributeHandler
     private readonly Dictionary<IrSignal, SimTime> _lastChangeMoments = new();
     /// <summary>
     /// Tier 4.1 close-out: transitions in the current delta only (cleared by
-    /// <see cref="BeginDelta"/>), for the opt-in <see cref="HadEventThisDelta"/>.
+    /// <see cref="BeginDelta"/>), for the opt-in VHDL's <c>HadEventThisDelta</c>.
     /// </summary>
     private readonly Dictionary<IrSignal, int> _deltaTransitionCount = new();
     /// <summary>
@@ -88,7 +87,7 @@ public class SignalAttributeHandler
 
     /// <summary>
     /// Tier 4.1 close-out: clears the per-delta transition counters at the top of every delta
-    /// so <see cref="HadEventThisDelta"/> reads reflect only the current delta.
+    /// so VHDL's <c>HadEventThisDelta</c> reads reflect only the current delta.
     /// </summary>
     public void BeginDelta() => _deltaTransitionCount.Clear();
 

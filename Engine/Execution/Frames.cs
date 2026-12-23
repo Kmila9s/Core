@@ -1,5 +1,4 @@
 using Interpreter.Ir.Statements;
-using Interpreter.Vhdl.Models;
 
 namespace Interpreter.Engine.Execution;
 

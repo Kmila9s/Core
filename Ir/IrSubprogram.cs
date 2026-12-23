@@ -32,7 +32,7 @@ public sealed record IrLocalRange(IrSignal Local, Expressions.IrNode Left, Expre
 /// <summary>
 /// A function or procedure body in the IR (v3.2.4 D): its formals, locals and statements, for
 /// synthesis (inlining) and analysis (which calls may wait). One per compiled body: the
-/// one that runs, and those compiled to describe calls with known shapes (<see cref="Interpreter.Vhdl.Models.SubprogramBody.Shaped"/>).
+/// one that runs, and those compiled to describe calls with known shapes (VHDL's <c>SubprogramBody.Shaped</c>).
 /// </summary>
 public sealed class IrSubprogram
 {

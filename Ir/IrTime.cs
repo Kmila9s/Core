@@ -4,7 +4,7 @@ namespace Interpreter.Ir;
 
 /// <summary>
 /// Simulated time as the user reads it (v3.3.1 G1b, out of the VHDL front-end): the time units in femtoseconds and an
-/// instant written in the largest unit that holds it exactly. The engine's time is exact fs (<see cref="SimTime"/>).
+/// instant written in the largest unit that holds it exactly. The engine's time is exact fs (<see cref="Interpreter.Engine.Models.SimTime"/>).
 /// </summary>
 public static class IrTime
 {
