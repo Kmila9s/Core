@@ -11,28 +11,15 @@ public sealed class SimulationRuntimeException : SourceException, IRelocatable<S
 {
     /// <summary>Creates the error with its GHDL-style message and, when known, its 1-based line (and file, G82).</summary>
     public SimulationRuntimeException(string message, int line = 0, string? file = null)
-        : base(Format(message, line, file))
-    {
-        Line = line;
-        Reason = message;
-        File = file;
-    }
+        : base(Format(message, line, file), message, line, file: file) { }
 
     /// <summary>Creates the error caused by <paramref name="inner"/> (Kmila could not compute a value the design needs).</summary>
     public SimulationRuntimeException(string message, Exception inner)
-        : base(message, inner)
-    {
-        Reason = message;
-    }
+        : base(message, message, inner: inner) { }
 
     // The same error at another position; the original stays as the inner exception.
     private SimulationRuntimeException(SimulationRuntimeException original, int line, string? file)
-        : base(Format(original.Reason, line, file), original)
-    {
-        Line = line;
-        Reason = original.Reason;
-        File = file;
-    }
+        : base(Format(original.Reason, line, file), original.Reason, line, file: file, inner: original) { }
 
     private static string Format(string message, int line, string? file) =>
         line <= 0 ? message : file is null ? $"{message} at Line {line}" : $"{message} at Line {line} in {Path.GetFileName(file)}";
