@@ -60,6 +60,22 @@ public sealed class IrCall : IrStatement
     /// <summary>What the call reads: the actuals of its <c>in</c> and <c>inout</c> formals (LRM 11.4; v3.2.5 D6).</summary>
     internal override IEnumerable<object> ReadItems => Procedure.ReadItems;
 
+    /// <summary>
+    /// A call to the procedure <paramref name="routine"/> built from the core's parts (v3.3.3 N2): the in and inout
+    /// arguments are read before it enters, the out and inout formals copied to their variables when it ends.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="routine"/> is a function, or the arguments do not match its formals (count, mode, a signal given to an out formal).</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrCall Of(IrRoutine routine, IReadOnlyList<IrArg> args, int sourceLine)
+    {
+        ArgumentNullException.ThrowIfNull(routine);
+        ArgumentNullException.ThrowIfNull(args);
+        if (routine.IsFunction)
+            throw new ArgumentException($"the call at line {sourceLine} calls the function \"{routine.Name}\" as a procedure: a function is called in an expression (IrRoutineCall)", nameof(routine));
+        routine.Check(args, sourceLine);
+        return new IrCall(new NeutralProcedureCall(routine, args)) { SourceLine = sourceLine };
+    }
+
     internal override Flow Execute(Executor x)
     {
         Procedure.Enter(x, SourceLine);

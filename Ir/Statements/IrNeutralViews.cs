@@ -83,9 +83,12 @@ internal sealed class NeutralForRange(IrSignal parameter, IrExpr first, IrExpr l
 
     public bool AscendingNow(EvalContext ctx) => ascending;
 
+    /// <summary>The loop's parameter.</summary>
+    public IrSignal Object => parameter;
+
     public void SetParameter(EvalContext ctx, long value) =>
-        (ctx.Store?.CellOf(parameter) ?? throw new SimulationRuntimeException(
-            $"the loop parameter \"{parameter.Name}\" has no cell in this run (IrBasicRuntime.Seal numbers the parameters of the design's loops)", line))
+        (ctx.CellOfObject(parameter) ?? throw new SimulationRuntimeException(
+            $"the loop parameter \"{parameter.Name}\" has no cell in this run (IrBasicRuntime.Seal numbers the parameters of the processes' loops, a routine's call those of its body)", line))
         .Write(IrValue.Integer(value));
 
     public void Declare(IrScope scope) { } // the front-end built the parameter; Seal numbers it
@@ -141,4 +144,32 @@ internal sealed class NeutralCaseSelection(IrExpr selector, IReadOnlyList<IrCase
     public IEnumerable<object> ReadItems => [selector];
 
     public int Line => line;
+}
+
+/// <summary>The value a <c>return</c> built from the core's parts gives (v3.3.3 N2, <see cref="IrReturn.Of"/>): the packed value, boxed.</summary>
+internal sealed class NeutralReturn(IrExpr value) : IIrReturnResult
+{
+    public object Evaluate(EvalContext ctx) => value.Value(ctx, null, out _);
+}
+
+/// <summary>A call to a procedure built from the core's parts (v3.3.3 N2, <see cref="IrCall.Of"/>).</summary>
+internal sealed class NeutralProcedureCall(IrRoutine routine, IReadOnlyList<IrArg> args) : IIrProcedureCall
+{
+    public IrRoutine Routine => routine;
+
+    public string Name => routine.Name;
+
+    public IrSubprogram? Callee(IrScope scope) => null; // described with the second language (v3.3.4)
+
+    public IReadOnlyList<IrArgument> Arguments(IrScope scope) => throw new NotSupportedException(
+        $"the call to \"{routine.Name}\" was built with IrCall.Of: describing the core's routines (flow, synthesis) comes with the second language in v3.3.4");
+
+    public bool MayWait(IrCall statement) => IrWalk.Descendants(routine.Body).OfType<IrWait>().Any();
+
+    public string Text => $"{routine.Name}({args.Count} argument(s))";
+
+    public IEnumerable<object> ReadItems => args.OfType<IrIn>().Select(a => (object)a.Value);
+
+    public void Enter(Engine.Execution.Executor x, int line) =>
+        x.PushCall(new NeutralActivation(routine, NeutralActivation.InValues(x.Context, routine, args, line), args), line);
 }

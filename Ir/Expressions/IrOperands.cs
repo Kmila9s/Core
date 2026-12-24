@@ -87,3 +87,44 @@ public sealed class IrEventRead(IrSignal signal, IrForm form) : IIrOperand
 
     private readonly IrForm _form = form ?? throw new ArgumentNullException(nameof(form));
 }
+
+/// <summary>
+/// A call to the function <paramref name="routine"/> built from the core's parts (v3.3.3 N2): the arguments are evaluated,
+/// then the body runs on its own cells to its <c>return</c>, whose value this operand reads.
+/// </summary>
+/// <param name="routine">The function.</param>
+/// <param name="args">Its arguments, one per formal, in order.</param>
+/// <param name="form">The form of its result, as the language's kernels read it.</param>
+/// <param name="sourceLine">The line of the call.</param>
+[Experimental(IrPreliminary.Diagnostic)]
+public sealed class IrRoutineCall : IIrOperand
+{
+    private readonly IrEval[] _args;
+    private readonly IrForm _form;
+    private readonly int _line;
+
+    /// <exception cref="ArgumentException"><paramref name="routine"/> is a procedure, or the count of arguments is not its formals'.</exception>
+    public IrRoutineCall(IrRoutine routine, IReadOnlyList<IrEval> args, IrForm form, int sourceLine)
+    {
+        Routine = routine ?? throw new ArgumentNullException(nameof(routine));
+        ArgumentNullException.ThrowIfNull(args);
+        if (!routine.IsFunction)
+            throw new ArgumentException($"the call at line {sourceLine} reads the procedure \"{routine.Name}\" as a function: a procedure is called by IrCall.Of", nameof(routine));
+        if (args.Count != routine.Formals.Count)
+            throw new ArgumentException($"the call to \"{routine.Name}\" at line {sourceLine} has {args.Count} argument(s); \"{routine.Name}\" (line {routine.SourceLine}) has {routine.Formals.Count} formal(s)", nameof(args));
+        (_args, _form, _line) = ([.. args], form ?? throw new ArgumentNullException(nameof(form)), sourceLine);
+    }
+
+    /// <summary>The function called.</summary>
+    public IrRoutine Routine { get; }
+
+    /// <inheritdoc />
+    public IrValue Read(EvalContext ctx, out IrForm form)
+    {
+        var values = new IrValue[_args.Length];
+        for (int i = 0; i < values.Length; i++) values[i] = _args[i].Eval(ctx, out _);
+        form = _form;
+        return Engine.Execution.Executor.RunFunction(ctx, new NeutralActivation(Routine, values, []), _line) is IrValue result ? result
+            : throw new Engine.Models.SimulationRuntimeException($"the function \"{Routine.Name}\" (line {Routine.SourceLine}) ended without a return", _line);
+    }
+}

@@ -24,7 +24,7 @@ public sealed class IrSignalTarget(IrSignal signal) : IrTarget, IIrNamedTarget
     public override void Assign(EvalContext ctx, IrValue value, int sourceLine)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        (ctx.Store?.CellOf(Signal) ?? throw new SimulationRuntimeException(
+        (ctx.CellOfObject(Signal) ?? throw new SimulationRuntimeException(
             $"\"{Signal.Name}\" ({Signal.Kind}) has no cell in this run: only an object of the running design can be assigned", sourceLine))
             .Write(value);
     }

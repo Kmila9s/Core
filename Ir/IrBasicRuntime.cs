@@ -132,9 +132,17 @@ public class IrBasicRuntime(IrNames names, IIrOperatorRules operators) : IrRunti
     /// </remarks>
     internal override void DeclareDrivers(object owner, IReadOnlyList<IrStatement> body, EvalContext ctx, SignalScheduler scheduler)
     {
-        foreach (var statement in IrWalk.Descendants(body))
-            if (statement is IrAssign { IsVariable: false, Destination: IrSignalTarget target } assign)
-                scheduler.DeclareDriver(target.Signal, owner, covers: null, assign.SourceLine);
+        var visited = new HashSet<IrRoutine>(ReferenceEqualityComparer.Instance);
+        Declare(body);
+
+        void Declare(IReadOnlyList<IrStatement> statements)
+        {
+            foreach (var statement in IrWalk.Descendants(statements))
+                if (statement is IrAssign { IsVariable: false, Destination: IrSignalTarget target } assign)
+                    scheduler.DeclareDriver(target.Signal, owner, covers: null, assign.SourceLine);
+                else if (statement is IrCall { Procedure: NeutralProcedureCall call } && visited.Add(call.Routine))
+                    Declare(call.Routine.Body); // the signals a called procedure assigns are driven by this process
+        }
     }
 
     /// <summary>None: a design built with the core's parts elaborates no instance of another unit (no hierarchy yet).</summary>

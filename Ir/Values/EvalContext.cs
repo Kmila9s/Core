@@ -51,11 +51,17 @@ public sealed class EvalContext
     public IrValue ReadObject(IrSignal signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        var store = Store ?? throw new InvalidOperationException(
-            $"\"{signal.Name}\" is read outside a run (an elaboration has no store): only constants evaluate there");
-        return (store.CellOf(signal) ?? throw new InvalidOperationException(
+        if (Store is null)
+            throw new InvalidOperationException($"\"{signal.Name}\" is read outside a run (an elaboration has no store): only constants evaluate there");
+        return (CellOfObject(signal) ?? throw new InvalidOperationException(
             $"\"{signal.Name}\" ({signal.Kind}) is not an object of the running design: an operand reads only the design's ports, signals and variables")).Packed;
     }
+
+    /// <summary>
+    /// The cell of <paramref name="o"/> here: the innermost call's when <paramref name="o"/> is a formal, local or loop parameter of
+    /// the routine it runs (<see cref="IrRoutine"/>), else the run's; null when neither has one.
+    /// </summary>
+    internal StoreCell? CellOfObject(IrSignal o) => (Frame as NeutralActivation)?.CellOf(o) ?? Store?.CellOf(o);
 
     /// <summary>True when <paramref name="signal"/> changed value in the current instant (its <c>'event</c>; v3.3.3 N2).</summary>
     [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
