@@ -42,6 +42,21 @@ public sealed class EvalContext
     /// <summary>The run's values; null outside a run (elaboration).</summary>
     internal SignalStore? Store { get; }
 
+    /// <summary>
+    /// The value <paramref name="signal"/> holds now in this run (v3.3.3 N2): how an operand of a front-end built from the
+    /// core's parts reads an object of the design.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Outside a run (an elaboration has no store), or <paramref name="signal"/> is not an object of the running design.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public IrValue ReadObject(IrSignal signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        var store = Store ?? throw new InvalidOperationException(
+            $"\"{signal.Name}\" is read outside a run (an elaboration has no store): only constants evaluate there");
+        return (store.CellOf(signal) ?? throw new InvalidOperationException(
+            $"\"{signal.Name}\" ({signal.Kind}) is not an object of the running design: an operand reads only the design's ports, signals and variables")).Packed;
+    }
+
     /// <summary>True for a strict run.</summary>
     public bool Strict { get; }
 

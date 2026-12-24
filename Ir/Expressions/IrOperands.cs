@@ -22,3 +22,23 @@ public sealed class IrConstant(IrValue value, IrForm form) : IIrOperand
         return Value;
     }
 }
+
+/// <summary>An object of the design (a port, a signal, a process variable) read now (v3.3.3 N2).</summary>
+/// <param name="signal">The object.</param>
+/// <param name="form">Its form, as the language's kernels read it.</param>
+[Experimental(IrPreliminary.Diagnostic)]
+public sealed class IrObjectRead(IrSignal signal, IrForm form) : IIrOperand
+{
+    /// <summary>The object read.</summary>
+    public IrSignal Signal { get; } = signal ?? throw new ArgumentNullException(nameof(signal));
+
+    /// <summary>Its form.</summary>
+    public IrForm Form { get; } = form ?? throw new ArgumentNullException(nameof(form));
+
+    /// <inheritdoc />
+    public IrValue Read(EvalContext ctx, out IrForm form)
+    {
+        form = Form;
+        return ctx.ReadObject(Signal);
+    }
+}
