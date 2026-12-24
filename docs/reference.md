@@ -44,6 +44,12 @@ resolve and what an edge is (`IrDesign.Logic`, an `IrLogicSystem`), and since v3
 arithmetic constants fold with). `IrOps` keeps only what the IR itself knows (`IsComparison`). Integer constants are the IR's:
 `IrConst.Integer(n)` builds one (32 bits), `IrCodec.TryInteger` reads the integer a value holds.
 
+Logic states (v3.3.3 N5): `IrLogic.States` (`UX01ZWLH-`) is the canonical numbering every value packs, the same in every
+language. Which of them a language uses (`IrLogicSystem.States`, with `IsState`/`IsVector` over them) and how its VCD spells them
+(`IrLogicSystem.VcdChar`; by default `IrLogic.VcdChar`, each state as it is, upper case, like GHDL) are the language's: the VCD
+writer reads them from `SignalHistory.Logic` (the engine sets it from `IrDesign.Logic`; a history filled by hand has none and
+uses the canonical form) and synthesis from `SynthesisContext.Logic`.
+
 ## Errors
 
 A front-end's errors of the design derive from `SourceException` (line, column, context, file and the reason without the

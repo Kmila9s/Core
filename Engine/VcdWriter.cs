@@ -45,6 +45,8 @@ internal sealed class VcdWriter
 
     private readonly IReadOnlyDictionary<IrSignal, List<(SimTime Time, IrValue Value)>> _history;
     private readonly IrNames _names;
+    /// <summary>The recorded design's logic system (v3.3.3 N5): which states a value may hold and how they are written; null for a history filled by hand.</summary>
+    private readonly IrLogicSystem? _logic;
     private readonly StringBuilder _sb = new();
     private readonly List<Column> _columns = [];
     /// <summary>The one column of a signal dumped whole (not a record): what an alias of it reuses.</summary>
@@ -52,10 +54,11 @@ internal sealed class VcdWriter
     private readonly Dictionary<string, IrSignal> _byName;
     private readonly Dictionary<IrSignal, int> _cursor = new(ReferenceEqualityComparer.Instance);
 
-    private VcdWriter(IReadOnlyDictionary<IrSignal, List<(SimTime Time, IrValue Value)>> history, IrNames names)
+    private VcdWriter(IReadOnlyDictionary<IrSignal, List<(SimTime Time, IrValue Value)>> history, IrNames names, IrLogicSystem? logic)
     {
         _history = history;
         _names = names;
+        _logic = logic;
         _byName = new Dictionary<string, IrSignal>(names.Comparer);
         foreach (var signal in history.Keys) _byName.TryAdd(signal.Name, signal);
     }
@@ -64,12 +67,13 @@ internal sealed class VcdWriter
     /// The VCD of <paramref name="history"/>: the module <paramref name="moduleName"/> and the scopes inside it
     /// (<paramref name="scopes"/>, else the scopes the signals' places name); with <paramref name="only"/>, just those signals
     /// (a flat name, <c>a0__s</c>, or a path, <c>a0.s</c>; compared by <paramref name="names"/>) and the scopes that hold them.
-    /// The time unit and the instants are those of the whole run, so a signal kept has the same changes.
+    /// The time unit and the instants are those of the whole run, so a signal kept has the same changes. Logic values are
+    /// written as <paramref name="logic"/> spells them (null: the canonical form).
     /// </summary>
     public static string Write(IReadOnlyDictionary<IrSignal, List<(SimTime Time, IrValue Value)>> history, string moduleName,
-        IReadOnlyCollection<string>? only, IrNames names, IrScopeNode? scopes)
+        IReadOnlyCollection<string>? only, IrNames names, IrScopeNode? scopes, IrLogicSystem? logic)
     {
-        var writer = new VcdWriter(history, names);
+        var writer = new VcdWriter(history, names, logic);
         return writer.Write(moduleName, only is null ? null : new HashSet<string>(only, names.Comparer), scopes);
     }
 
@@ -219,13 +223,13 @@ internal sealed class VcdWriter
             // Enumeration: the literal's index in binary (GHDL does not dump enums).
             int bits = Math.Max(signal.Width, 1);
             _whole[signal] = Add(signal, "reg", bits, leaf, null,
-                v => VcdFormat.Bits(LogicVector.FromInteger(IrCodec.EnumIndex(literals, TextOf((IrValue?)v), _names), bits), bits));
+                v => VcdFormat.Bits(LogicVector.FromInteger(IrCodec.EnumIndex(literals, TextOf((IrValue?)v), _names), bits), bits, _logic));
         }
         else
         {
             int width = WidthOf(signal);
             string name = signal is { Type: IrTypeKind.LogicVector, Range: { } range } ? leaf + VcdFormat.Range(range) : leaf;
-            _whole[signal] = Add(signal, "reg", width, name, null, v => VcdFormat.Bits((IrValue?)v, width));
+            _whole[signal] = Add(signal, "reg", width, name, null, v => VcdFormat.Bits((IrValue?)v, width, _logic));
         }
     }
 
@@ -249,7 +253,7 @@ internal sealed class VcdWriter
             if (f.IsInteger)
                 Add(signal, "integer", 32, f.Name, bits, v => VcdFormat.Integer(v is string text ? IrCodec.IntegerOfBits(text, f.Signed) : 0));
             else
-                Add(signal, "reg", f.Width, f.Name, bits, v => VcdFormat.Bits((string?)v, f.Width));
+                Add(signal, "reg", f.Width, f.Name, bits, v => VcdFormat.Bits((string?)v, f.Width, _logic));
         }
         for (int c = open.Count; c >= 0; c--) _sb.AppendLine("$upscope $end");
     }
@@ -276,7 +280,7 @@ internal sealed class VcdWriter
         int offset = whole.Downto ? whole.Left - part.Left : part.Left - whole.Left;
         int width = Math.Abs(part.Left - part.Right) + 1;
         if (offset < 0 || offset + width > WidthOf(target)) return;
-        Add(target, "reg", width, alias.Leaf + VcdFormat.Range(alias.Range ?? part), (offset, width), v => VcdFormat.Bits((string?)v, width));
+        Add(target, "reg", width, alias.Leaf + VcdFormat.Range(alias.Range ?? part), (offset, width), v => VcdFormat.Bits((string?)v, width, _logic));
     }
 
     private Column Add(IrSignal signal, string type, int width, string name, (int Offset, int Width)? field, Func<object?, string> format)
@@ -298,11 +302,14 @@ internal sealed class VcdWriter
         _ => double.TryParse(value.Value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : 0.0,
     };
 
-    /// <summary>The width of a signal in bits: the declared one, else the length of its last (bit-string) value, else 1.</summary>
+    /// <summary>
+    /// The width of a signal in bits: the declared one, else the length of its last value when that is a vector of the
+    /// design's states (<see cref="IrLogicSystem.IsVector"/>; the canonical ones for a history filled by hand), else 1.
+    /// </summary>
     private int WidthOf(IrSignal signal)
     {
         if (signal.Width > 0) return signal.Width;
         string last = _history.TryGetValue(signal, out var h) && h.Count > 0 ? TextOf(h[^1].Value) : string.Empty;
-        return last.Length > 0 && last.All(c => c is '0' or '1' or 'X' or 'Z' or 'U') ? last.Length : 1;
+        return (_logic?.IsVector(last) ?? IrLogic.IsVector(last)) ? last.Length : 1;
     }
 }

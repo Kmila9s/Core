@@ -28,6 +28,12 @@ public static class IrLogic
         return s.Length > 0;
     }
 
+    /// <summary>
+    /// The canonical VCD form of <paramref name="c"/>: a state as it is, upper case (as GHDL writes the nine), anything else
+    /// <c>X</c>. What <see cref="IrLogicSystem.VcdChar"/> does unless the language spells its states otherwise.
+    /// </summary>
+    public static char VcdChar(char c) => IsState(c) ? Norm(c) : 'X';
+
     /// <summary>The level a state stands for, strength stripped: <c>0/L</c> → <c>0</c>, <c>1/H</c> → <c>1</c>, anything else → <c>X</c>.</summary>
     public static char Level(char c) => Norm(c) switch
     {
