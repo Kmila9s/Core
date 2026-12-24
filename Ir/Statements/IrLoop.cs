@@ -100,6 +100,35 @@ public sealed class IrLoop : IrStatement
     internal override IEnumerable<IrNode> Nodes() =>
         Kind == IrLoopKind.For ? [First!, Last!] : Condition is { } c ? [c.RootIn(BoundScope)] : [];
 
+    /// <summary>
+    /// <c>for parameter in first to|downto last loop body</c>, built from the core's parts (v3.3.3 N2). The parameter is an
+    /// integer object the front-end creates (<see cref="IrObjectKind.LoopParameter"/>) and its body reads with
+    /// <see cref="Expressions.IrObjectRead"/>; the bounds are integers evaluated once, on entry.
+    /// </summary>
+    /// <exception cref="ArgumentException">The parameter is not an integer loop parameter.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrLoop For(IrSignal parameter, IrExpr first, IrExpr last, bool ascending, IReadOnlyList<IrStatement> body, int sourceLine,
+        string? label = null)
+    {
+        ArgumentNullException.ThrowIfNull(parameter);
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(last);
+        ArgumentNullException.ThrowIfNull(body);
+        if (parameter.Kind != IrObjectKind.LoopParameter || parameter.Type != IrTypeKind.Integer)
+            throw new ArgumentException(
+                $"the parameter \"{parameter.Name}\" of the for loop at line {sourceLine} is a {parameter.Kind} of type {parameter.Type}: " +
+                "it must be an integer LoopParameter", nameof(parameter));
+        return new IrLoop
+        {
+            Kind = IrLoopKind.For, Label = label, Body = body, SourceLine = sourceLine,
+            Range = new NeutralForRange(parameter, first, last, ascending, sourceLine),
+        };
+    }
+
+    /// <summary>The parameters of the for loops in <paramref name="body"/> (nested statements included), as <paramref name="scope"/> resolves them.</summary>
+    internal static IEnumerable<IrSignal> ParametersIn(IReadOnlyList<IrStatement> body, IrScope scope) =>
+        IrWalk.Descendants(body).OfType<IrLoop>().Select(l => l.Range?.Parameter(scope)).OfType<IrSignal>();
+
     internal override Flow Execute(Executor x)
     {
         var frame = new LoopFrame { Body = Body, Loop = this };

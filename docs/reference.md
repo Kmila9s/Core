@@ -60,6 +60,37 @@ in the child's file.
 ## Consumers
 
 Parser (the error contract) and Interpreter (the VHDL front-end and synthesis) reference `../Core/Interpreter.Core.csproj`;
-the app, the bench, the practice validator and the tests reach it through them. Until the public construction API (v3.3.3 N2,
-preliminary until the SystemVerilog front-end validates it in v3.3.4) the VHDL front-end and the engine tests use internal
-members (`InternalsVisibleTo`).
+the app, the bench, the practice validator and the tests reach it through them. The VHDL front-end and the engine tests use
+internal members (`InternalsVisibleTo`); another language uses the public API below.
+
+## Building IR from another language (preliminary)
+
+Since v3.3.3 (N2) a front-end that cannot see the core's internals builds a design and runs it with the public API. It is
+marked `[Experimental("KMILA_IR_PRELIMINARY")]` until the SystemVerilog front-end validates it in v3.3.4: names and shapes may
+still change, so a user suppresses the diagnostic explicitly. The proof is `NeutralIrTests` (repository Tests,
+`Unit/Kmila.Shared.Tests/Ir`), a toy language «tl» with its own logic system (wired-AND resolution, its own edge rule), kernels
+and operator rules, built and run without internals; `NeutralIrGuardTests` fails if those internals are ever opened to it.
+
+- **The language:** an `IrLogicSystem` (states, resolution, edges, VCD spelling), an `IIrOperatorRules`, an `IrNames`, and its
+  operators as `IIrBinaryKernel`/`IIrUnaryKernel`.
+- **The runtime:** `new IrBasicRuntime(names, rules)` (`IrDesign.Runtime`). It numbers the objects and binds the bodies
+  (`Seal`, called by the run if the front-end did not), gives each object its declared value (`DeclaredValue`, virtual: by
+  default the logic system's unknown state, the left bound of an integer, the first enumeration literal), and declares one
+  driver per signal a process assigns, also inside the procedures it calls.
+- **Objects:** `IrSignal` with `Place` (the order of the VCD's columns, as the language declares them), `DeclaredType.Resolved`
+  for a resolved signal.
+- **Expressions:** `IrExpr.Compile(text, line, self => tree, truth?)`, where the tree is `IrEval` (`IrEvalOperand`,
+  `IrEvalUnary`, `IrEvalBinary` with the expression as its site) over the operands `IrConstant`, `IrObjectRead`, `IrEdgeRead`,
+  `IrEventRead` and `IrRoutineCall`. `EvalContext` reads objects for a kernel or an operand of the language: `ReadObject`,
+  `HasEvent`, `IsEdge` (by the design's logic system) and `TryLastValue`.
+- **Statements:** `IrAssign.Simple` (a signal, with delay and mechanism, or a variable) to an `IrSignalTarget`;
+  `IrWait.ForTime`, `UntilTrue`, `OnAny` and `Indefinite`; `IrLoop.For` (an integer `LoopParameter`, bounds once on entry);
+  `IrCase.Of` with `IrCaseArm`; `IrIf`; `IrAction` (report, assert); `IrReturn.Of`; `IrCall.Of`.
+- **Routines:** `IrRoutine` (formals `IrFormal`, locals `IrLocal`, a settable `Body` for recursion). Each call has its own
+  cells for formals, locals and the body's loop parameters; reads and writes of those objects find the innermost call first.
+  A function is called by `IrRoutineCall` (an operand), a procedure by `IrCall.Of` with `IrIn`, `IrOut` and `IrInOut`.
+- **Not yet (v3.3.4, with SystemVerilog):** parts of objects as targets, conditional and selected assignments, a signal given
+  to an out formal (refused with its place), hierarchy (`UnitInterface` is null), and describing what was built for synthesis,
+  resources and flow diagrams (`NotSupportedException` naming the expression and its line).
+- **Run:** `SimulationRunner.RunAsync(new SimulationConfig { Design, DurationFs, SourceName })`; the VCD comes from
+  `History.ExportToVcd`, the messages from `OnReport` in GHDL's format.

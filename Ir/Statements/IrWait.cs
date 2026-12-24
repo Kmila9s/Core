@@ -33,6 +33,49 @@ public sealed class IrWait : IrStatement
         _timeoutText = timeoutText;
     }
 
+    /// <summary>A wait for <paramref name="fs"/> femtoseconds, built from the core's parts (v3.3.3 N2).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A negative time.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrWait ForTime(long fs, int sourceLine)
+    {
+        if (fs < 0) throw new ArgumentOutOfRangeException(nameof(fs), fs, $"the time of a wait at line {sourceLine} is negative");
+        return new IrWait(NeutralSensitivity.None, null, null, fs, timed: true, conditional: false, forever: false, IrTime.Readable((ulong)fs))
+            { SourceLine = sourceLine };
+    }
+
+    /// <summary>
+    /// <c>wait until condition</c>, built from the core's parts (v3.3.3 N2): resumes on an event of <paramref name="on"/>
+    /// (when null, the signals the condition reads) when the condition then holds.
+    /// </summary>
+    /// <exception cref="ArgumentException">The condition reads no signal and <paramref name="on"/> names none: it would never resume.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrWait UntilTrue(IrExpr condition, int sourceLine, IReadOnlyList<IrSignal>? on = null)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        IrSignal[] signals = on is not null ? [.. on] : condition is IrEvalExpr built ? [.. IrEvalExpr.SignalsOf(built.Tree)] : [];
+        if (signals.Length == 0)
+            throw new ArgumentException(
+                $"the wait at line {sourceLine} (until {condition.Text}) waits on no signal: its condition reads none, so name them (on)", nameof(on));
+        return new IrWait(new NeutralSensitivity(signals), condition, null, 0, timed: false, conditional: true, forever: false, null)
+            { SourceLine = sourceLine };
+    }
+
+    /// <summary><c>wait on signals</c>, built from the core's parts (v3.3.3 N2): resumes on an event of any of them.</summary>
+    /// <exception cref="ArgumentException">No signal named.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrWait OnAny(IReadOnlyList<IrSignal> signals, int sourceLine)
+    {
+        ArgumentNullException.ThrowIfNull(signals);
+        if (signals.Count == 0) throw new ArgumentException($"the wait at line {sourceLine} names no signal (wait on)", nameof(signals));
+        return new IrWait(new NeutralSensitivity([.. signals]), null, null, 0, timed: false, conditional: true, forever: false, null)
+            { SourceLine = sourceLine };
+    }
+
+    /// <summary>A wait that never resumes (<c>wait;</c>), built from the core's parts (v3.3.3 N2).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrWait Indefinite(int sourceLine) =>
+        new(NeutralSensitivity.None, null, null, 0, timed: false, conditional: false, forever: true, null) { SourceLine = sourceLine };
+
     /// <summary>The objects whose change resumes it (the <c>on</c> list, or those the <c>until</c> condition reads).</summary>
     public IReadOnlyList<IrSignal> On => _sensitivity.On(BoundScope);
 

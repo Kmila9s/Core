@@ -8,6 +8,16 @@ namespace Interpreter.Ir.Statements;
 public sealed record IrCaseAlternative(IReadOnlyList<IrChoice> Choices, bool IsOthers, int Line, IReadOnlyList<IrStatement> Body, string Text);
 
 /// <summary>
+/// An arm of a case built from the core's parts (v3.3.3 N2, <see cref="IrCase.Of"/>): its values, or the other values.
+/// </summary>
+/// <param name="Choices">The values that pick the arm (empty for the arm of the other values).</param>
+/// <param name="IsOthers">True for the arm of the other values.</param>
+/// <param name="Line">Its source line.</param>
+/// <param name="Body">What it runs.</param>
+[System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+public sealed record IrCaseArm(IReadOnlyList<IrValue> Choices, bool IsOthers, int Line, IReadOnlyList<IrStatement> Body);
+
+/// <summary>
 /// How a <c>case</c> picks its branch and how it reads (v3.3.1 F): the front-end evaluates the selector and matches its
 /// choices (by value or as text, matching or not) and describes them; the branches are the IR's.
 /// </summary>
@@ -65,6 +75,29 @@ public sealed class IrCase : IrStatement
 
     /// <summary>What the statement reads: its selector (v3.2.5 D6).</summary>
     internal override IEnumerable<object> ReadItems => Selection.ReadItems;
+
+    /// <summary>
+    /// <c>case selector is arms</c>, built from the core's parts (v3.3.3 N2): runs the first arm with a choice equal to the
+    /// selector's value, else the arm of the other values (at most one), else nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">No arm, more than one arm of the other values, or an arm with no choice.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrCase Of(IrExpr selector, IReadOnlyList<IrCaseArm> arms, int sourceLine)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentNullException.ThrowIfNull(arms);
+        if (arms.Count == 0) throw new ArgumentException($"the case at line {sourceLine} (case {selector.Text}) has no arm", nameof(arms));
+        if (arms.Count(a => a.IsOthers) > 1)
+            throw new ArgumentException($"the case at line {sourceLine} (case {selector.Text}) has more than one arm of the other values", nameof(arms));
+        if (arms.FirstOrDefault(a => !a.IsOthers && a.Choices.Count == 0) is { } empty)
+            throw new ArgumentException($"the arm at line {empty.Line} of the case at line {sourceLine} has no choice (and is not the arm of the other values)", nameof(arms));
+        return new IrCase
+        {
+            SourceLine = sourceLine,
+            Selection = new NeutralCaseSelection(selector, arms),
+            BranchBodies = [.. arms.Select(a => a.Body)],
+        };
+    }
 
     internal override Flow Execute(Executor x)
     {

@@ -83,6 +83,24 @@ public sealed class IrAssign : IrStatement
     /// <summary>An assignment read by the front-end (<see cref="IIrAssignView"/>).</summary>
     internal IrAssign(IIrAssignView view) => View = view;
 
+    /// <summary>
+    /// A plain assignment built from the core's parts (v3.3.3 N2): <paramref name="value"/> written to
+    /// <paramref name="target"/> — a variable (<paramref name="variable"/>) at once, a signal through its process's driver,
+    /// after <paramref name="afterFs"/> femtoseconds with <paramref name="mechanism"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A negative delay, or a delay on a variable assignment.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrAssign Simple(IrSignalTarget target, IrExpr value, bool variable, int sourceLine, long afterFs = 0,
+        DelayMechanism mechanism = DelayMechanism.Inertial)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(value);
+        if (afterFs < 0) throw new ArgumentOutOfRangeException(nameof(afterFs), afterFs, $"the delay of an assignment at line {sourceLine} is negative");
+        if (variable && afterFs != 0)
+            throw new ArgumentOutOfRangeException(nameof(afterFs), afterFs, $"a variable assignment at line {sourceLine} takes no delay: it writes at once");
+        return new IrAssign(new NeutralAssignView(target, value, variable, sourceLine, afterFs, mechanism)) { SourceLine = sourceLine };
+    }
+
     /// <summary>The front-end's reading of the assignment.</summary>
     internal IIrAssignView View { get; }
 

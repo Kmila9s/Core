@@ -25,6 +25,11 @@ public sealed class IrReturn : IrStatement
     /// </summary>
     internal IIrReturnResult? Result { get; init; }
 
+    /// <summary><c>return</c> (or <c>return value</c> in a function), built from the core's parts (v3.3.3 N2).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrReturn Of(IrExpr? value, int sourceLine) =>
+        new() { Value = value, SourceLine = sourceLine, Result = value is null ? null : new NeutralReturn(value) };
+
     internal override Flow Execute(Executor x) => Flow.Return(Result?.Evaluate(x.Context));
 }
 

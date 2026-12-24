@@ -15,9 +15,11 @@ No referencia ningún front-end: ni parser, ni compilador de bibliotecas, ni ana
 Los errores comparten un contrato definido aquí (`ISourcePosition`, `IRelocatable<T>`, `SourceException`): los errores de un
 front-end heredan de `SourceException` y el motor los informa como errores del diseño, como GHDL.
 
-El código pasó aquí desde Interpreter en v3.3.3 (N1), con su historia; los namespaces no cambiaron. Hasta que exista la API
-pública de construcción (v3.3.3 N2, preliminar hasta que el front-end de SystemVerilog la valide), el front-end de VHDL usa
-miembros internos (`InternalsVisibleTo("Interpreter")`).
+El código pasó aquí desde Interpreter en v3.3.3 (N1), con su historia; los namespaces no cambiaron. Desde v3.3.3 (N2) otro
+lenguaje puede construir IR y ejecutarlo solo con la API pública (`IrBasicRuntime`, `IrExpr.Compile`, `IrAssign.Simple`,
+`IrWait`, `IrLoop.For`, `IrCase.Of`, `IrRoutine`; ver [docs/reference.md](docs/reference.md#building-ir-from-another-language-preliminary)).
+Esa API es preliminar (`[Experimental("KMILA_IR_PRELIMINARY")]`) hasta que el front-end de SystemVerilog la valide en v3.3.4.
+El front-end de VHDL conserva sus propias implementaciones de las vistas internas (`InternalsVisibleTo("Interpreter")`).
 
 ## Compilar
 
