@@ -11,15 +11,15 @@ namespace Interpreter.Ir.Statements;
 /// </summary>
 internal sealed class NeutralAssignView : IIrAssignView
 {
-    private readonly IrTarget _target;
+    private readonly IrSignalTarget _target;
     private readonly IrExpr _value;
     private readonly string _name;
 
-    public NeutralAssignView(IrTarget target, IrExpr value, bool variable, int line, long afterFs, DelayMechanism mechanism)
+    public NeutralAssignView(IrSignalTarget target, IrExpr value, bool variable, int line, long afterFs, DelayMechanism mechanism)
     {
         _target = target;
         _value = value;
-        _name = target is IIrNamedTarget named ? named.Name : target.GetType().Name;
+        _name = target.Signal.Name;
         IsVariable = variable;
         IIrWaveform? waveform = variable || (afterFs == 0 && mechanism == DelayMechanism.Inertial) ? null : new FixedWaveform(mechanism, afterFs);
         Branches = [new IrAssignBranch(new IrWrite(target, value, _name, waveform, [], variable, notWritable: null, line), null, null, false, [value])];
@@ -83,9 +83,6 @@ internal sealed class NeutralForRange(IrSignal parameter, IrExpr first, IrExpr l
 
     public bool AscendingNow(EvalContext ctx) => ascending;
 
-    /// <summary>The loop's parameter.</summary>
-    public IrSignal Object => parameter;
-
     public void SetParameter(EvalContext ctx, long value) =>
         (ctx.CellOfObject(parameter) ?? throw new SimulationRuntimeException(
             $"the loop parameter \"{parameter.Name}\" has no cell in this run (IrBasicRuntime.Seal numbers the parameters of the processes' loops, a routine's call those of its body)", line))
@@ -112,7 +109,7 @@ internal sealed class NeutralForRange(IrSignal parameter, IrExpr first, IrExpr l
 /// The choices of a case built from the core's parts (v3.3.3 N2, <see cref="IrCase.Of"/>): the first arm with a choice equal
 /// to the selector's value (<see cref="IrValue.Equals(IrValue)"/>), else the arm of the other values, else none.
 /// </summary>
-internal sealed class NeutralCaseSelection(IrExpr selector, IReadOnlyList<IrCaseArm> arms, int line) : IIrCaseSelection
+internal sealed class NeutralCaseSelection(IrExpr selector, IReadOnlyList<IrCaseArm> arms) : IIrCaseSelection
 {
     public int Pick(EvalContext ctx)
     {
@@ -142,8 +139,6 @@ internal sealed class NeutralCaseSelection(IrExpr selector, IReadOnlyList<IrCase
     public string Text => $"case {selector.Text}";
 
     public IEnumerable<object> ReadItems => [selector];
-
-    public int Line => line;
 }
 
 /// <summary>The value a <c>return</c> built from the core's parts gives (v3.3.3 N2, <see cref="IrReturn.Of"/>): the packed value, boxed.</summary>
@@ -164,7 +159,7 @@ internal sealed class NeutralProcedureCall(IrRoutine routine, IReadOnlyList<IrAr
     public IReadOnlyList<IrArgument> Arguments(IrScope scope) => throw new NotSupportedException(
         $"the call to \"{routine.Name}\" was built with IrCall.Of: describing the core's routines (flow, synthesis) comes with the second language in v3.3.4");
 
-    public bool MayWait(IrCall statement) => IrWalk.Descendants(routine.Body).OfType<IrWait>().Any();
+    public bool MayWait(IrCall statement) => IrRoutine.Reachable(routine.Body).OfType<IrWait>().Any();
 
     public string Text => $"{routine.Name}({args.Count} argument(s))";
 

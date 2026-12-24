@@ -13,12 +13,10 @@ namespace Interpreter.Ir;
 /// </summary>
 /// <param name="signal">The object written: a port, a body signal or a process variable of the design.</param>
 [Experimental(IrPreliminary.Diagnostic)]
-public sealed class IrSignalTarget(IrSignal signal) : IrTarget, IIrNamedTarget
+public sealed class IrSignalTarget(IrSignal signal) : IrTarget
 {
     /// <summary>The object written.</summary>
     public IrSignal Signal { get; } = signal ?? throw new ArgumentNullException(nameof(signal));
-
-    string IIrNamedTarget.Name => Signal.Name;
 
     /// <inheritdoc />
     public override void Assign(EvalContext ctx, IrValue value, int sourceLine)
@@ -44,9 +42,3 @@ public sealed class IrSignalTarget(IrSignal signal) : IrTarget, IIrNamedTarget
         new IrObjectTarget(Signal, Signal.Name, new IrRef(Signal, Signal.Name, Signal.Type, Signal.Width));
 }
 
-/// <summary>A target that names what it writes (the text of an assignment built from the core's parts).</summary>
-internal interface IIrNamedTarget
-{
-    /// <summary>The object written, as the language names it.</summary>
-    string Name { get; }
-}

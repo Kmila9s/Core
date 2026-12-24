@@ -55,12 +55,8 @@ public class IrBasicRuntime(IrNames names, IIrOperatorRules operators) : IrRunti
                     "write it as the core packs that type (a state per bit, a decimal integer, an enumeration literal, true/false)");
         }
         char unknown = logic.IsState('U') ? 'U' : logic.IsState('X') ? 'X' : logic.States[0];
-        return signal.Type switch
+        return Filled(signal, unknown, signal.ValueRange?.Low ?? 0) ?? signal.Type switch
         {
-            IrTypeKind.Logic or IrTypeKind.Bit => IrValue.Logic(signal.Type == IrTypeKind.Bit ? '0' : unknown),
-            IrTypeKind.LogicVector => IrValues.Of(new string(unknown, Math.Max(signal.Width, 1)), signal.Type),
-            IrTypeKind.Integer => IrValue.Integer(signal.ValueRange?.Low ?? 0),
-            IrTypeKind.Boolean => IrValue.Boolean(false),
             IrTypeKind.Real => IrValue.Real(0),
             IrTypeKind.Time => IrValue.Time(0),
             IrTypeKind.Enum when signal.EnumLiterals is { Count: > 0 } literals => IrValue.Enum(0, literals),
@@ -83,14 +79,12 @@ public class IrBasicRuntime(IrNames names, IIrOperatorRules operators) : IrRunti
         lock (design)
         {
             if (design.Cells is not null) return design;
-            var scope = new BasicScope();
-            foreach (var process in design.Processes) IrBind.Body(process.Body, scope);
+            foreach (var process in design.Processes) IrBind.Body(process.Body, Scope);
             // The parameters of the processes' for loops are objects of the run like the variables (v3.2.7 C3b).
-            var loopParameters = design.Processes.SelectMany(p => IrWalk.Descendants(p.Body)).OfType<IrLoop>()
-                .Select(l => l.Range?.Parameter(scope)).OfType<IrSignal>().Distinct().ToList();
+            var loopParameters = design.Processes.SelectMany(p => IrLoop.ParametersIn(p.Body, Scope)).Distinct().ToList();
             var numbered = design.Objects.Concat(design.Processes.SelectMany(p => p.Variables)).Concat(loopParameters).Distinct().ToList();
             design.LoopParameters = loopParameters;
-            design.Scope = scope;
+            design.Scope = Scope;
             design.Cells = new BasicCells(this, design.Logic, numbered, [.. design.Objects]);
         }
         return design;
@@ -100,14 +94,14 @@ public class IrBasicRuntime(IrNames names, IIrOperatorRules operators) : IrRunti
     internal override EvalContext StartRun(IrDesign design, RunSeed seed, SimulationContext simulation, bool strict)
     {
         Seal(design);
-        var objects = design.Objects.Concat(design.Processes.SelectMany(p => p.Variables)).ToList();
-        var store = SignalStore.Start(design.Cells, objects.Concat(design.LoopParameters));
+        var cells = (BasicCells)design.Cells!;
+        var store = SignalStore.Start(cells, cells.Numbered);
         var ctx = new EvalContext(this, simulation, store, strict);
         if (seed.Policy == InitialValuePolicy.Didactic)
         {
             var driven = seed.Driven.ToHashSet();
-            foreach (var signal in objects)
-                if (!driven.Contains(signal) && signal.Kind != IrObjectKind.Constant && (signal.PortMode is not null || !signal.HasInitializer)
+            foreach (var signal in cells.Numbered)
+                if (signal.Kind != IrObjectKind.LoopParameter && !driven.Contains(signal) && signal.Kind != IrObjectKind.Constant && (signal.PortMode is not null || !signal.HasInitializer)
                     && DidacticValue(signal) is { } zero)
                     store.CellOf(signal)!.Write(zero);
         }
@@ -115,12 +109,18 @@ public class IrBasicRuntime(IrNames names, IIrOperatorRules operators) : IrRunti
         return ctx;
     }
 
-    // The didactic start (InitialValuePolicy.Didactic): 0 for a logic object, a vector or a number, false; nothing else.
-    private static IrValue? DidacticValue(IrSignal signal) => signal.Type switch
+    // The didactic start (InitialValuePolicy.Didactic): 0 for a logic object, a vector or a number (within its range, as
+    // the VHDL seeder does), false; nothing else.
+    private static IrValue? DidacticValue(IrSignal signal) =>
+        Filled(signal, '0', signal.ValueRange is { } r ? Math.Clamp(0, r.Low, r.High) : 0);
+
+    // A logic object or vector filled with state (a bit is 0), an integer, false; null for any other type.
+    private static IrValue? Filled(IrSignal signal, char state, long integer) => signal.Type switch
     {
-        IrTypeKind.Logic or IrTypeKind.Bit => IrValue.Logic('0'),
-        IrTypeKind.LogicVector => IrValues.Of(new string('0', Math.Max(signal.Width, 1)), signal.Type),
-        IrTypeKind.Integer => IrValue.Integer(0),
+        IrTypeKind.Logic => IrValue.Logic(state),
+        IrTypeKind.Bit => IrValue.Logic('0'),
+        IrTypeKind.LogicVector => IrValues.Of(new string(state, Math.Max(signal.Width, 1)), signal.Type),
+        IrTypeKind.Integer => IrValue.Integer(integer),
         IrTypeKind.Boolean => IrValue.Boolean(false),
         _ => null,
     };
@@ -132,17 +132,10 @@ public class IrBasicRuntime(IrNames names, IIrOperatorRules operators) : IrRunti
     /// </remarks>
     internal override void DeclareDrivers(object owner, IReadOnlyList<IrStatement> body, EvalContext ctx, SignalScheduler scheduler)
     {
-        var visited = new HashSet<IrRoutine>(ReferenceEqualityComparer.Instance);
-        Declare(body);
-
-        void Declare(IReadOnlyList<IrStatement> statements)
-        {
-            foreach (var statement in IrWalk.Descendants(statements))
-                if (statement is IrAssign { IsVariable: false, Destination: IrSignalTarget target } assign)
-                    scheduler.DeclareDriver(target.Signal, owner, covers: null, assign.SourceLine);
-                else if (statement is IrCall { Procedure: NeutralProcedureCall call } && visited.Add(call.Routine))
-                    Declare(call.Routine.Body); // the signals a called procedure assigns are driven by this process
-        }
+        // The signals a called procedure assigns are driven by this process too.
+        foreach (var statement in IrRoutine.Reachable(body))
+            if (statement is IrAssign { IsVariable: false, Destination: IrSignalTarget target } assign)
+                scheduler.DeclareDriver(target.Signal, owner, covers: null, assign.SourceLine);
     }
 
     /// <summary>None: a design built with the core's parts elaborates no instance of another unit (no hierarchy yet).</summary>
@@ -173,6 +166,9 @@ public class IrBasicRuntime(IrNames names, IIrOperatorRules operators) : IrRunti
             Objects = objects;
         }
 
+        /// <summary>The numbered objects, in order: the run's cells.</summary>
+        public IReadOnlyList<IrSignal> Numbered => _signals;
+
         public override int Count => _signals.Length;
 
         public override IReadOnlyList<IrSignal> Objects { get; }
@@ -196,6 +192,9 @@ public class IrBasicRuntime(IrNames names, IIrOperatorRules operators) : IrRunti
 
     /// <summary>The scope of a sealed design: opaque, as every scope is to the IR.</summary>
     private sealed class BasicScope : IrScope;
+
+    /// <summary>The one scope of every design and routine built from the core's parts (their names resolve by object, not by scope).</summary>
+    internal static readonly IrScope Scope = new BasicScope();
 }
 
 /// <summary>The diagnostic id of the core's preliminary API (v3.3.3 N2): it may change until SvFrontend validates it in v3.3.4.</summary>

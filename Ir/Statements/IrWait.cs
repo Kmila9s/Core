@@ -52,7 +52,7 @@ public sealed class IrWait : IrStatement
     public static IrWait UntilTrue(IrExpr condition, int sourceLine, IReadOnlyList<IrSignal>? on = null)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        IrSignal[] signals = on is not null ? [.. on] : condition is IrEvalExpr built ? [.. SignalsOf(built.Tree).Distinct()] : [];
+        IrSignal[] signals = on is not null ? [.. on] : condition is IrEvalExpr built ? [.. IrEvalExpr.SignalsOf(built.Tree)] : [];
         if (signals.Length == 0)
             throw new ArgumentException(
                 $"the wait at line {sourceLine} (until {condition.Text}) waits on no signal: its condition reads none, so name them (on)", nameof(on));
@@ -70,17 +70,6 @@ public sealed class IrWait : IrStatement
         return new IrWait(new NeutralSensitivity([.. signals]), null, null, 0, timed: false, conditional: true, forever: false, null)
             { SourceLine = sourceLine };
     }
-
-    // The signals a tree built from the core's operands reads (objects, edges, events).
-    private static IEnumerable<IrSignal> SignalsOf(IrEval node) => node switch
-    {
-        IrEvalOperand { Operand: IrObjectRead read } => [read.Signal],
-        IrEvalOperand { Operand: IrEdgeRead edge } => [edge.Signal],
-        IrEvalOperand { Operand: IrEventRead e } => [e.Signal],
-        IrEvalUnary u => SignalsOf(u.Operand),
-        IrEvalBinary b => SignalsOf(b.Left).Concat(SignalsOf(b.Right)),
-        _ => [],
-    };
 
     /// <summary>A wait that never resumes (<c>wait;</c>), built from the core's parts (v3.3.3 N2).</summary>
     [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]

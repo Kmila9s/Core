@@ -30,4 +30,10 @@ internal interface IIrFrame
 
     /// <summary>Releases the call without copying out (the run was unwound).</summary>
     void Unbind(EvalContext ctx);
+
+    /// <summary>
+    /// This call's cell of <paramref name="o"/> when the frame holds its own cells (a routine built from the core's parts,
+    /// v3.3.3 N2); null otherwise, as for VHDL's frames, whose slots point at their cells.
+    /// </summary>
+    Ir.StoreCell? CellOf(Ir.IrSignal o) => null;
 }

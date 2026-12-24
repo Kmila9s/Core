@@ -8,10 +8,6 @@ namespace Interpreter.Ir.Statements;
 public sealed record IrCaseAlternative(IReadOnlyList<IrChoice> Choices, bool IsOthers, int Line, IReadOnlyList<IrStatement> Body, string Text);
 
 /// <summary>
-/// How a <c>case</c> picks its branch and how it reads (v3.3.1 F): the front-end evaluates the selector and matches its
-/// choices (by value or as text, matching or not) and describes them; the branches are the IR's.
-/// </summary>
-/// <summary>
 /// An arm of a case built from the core's parts (v3.3.3 N2, <see cref="IrCase.Of"/>): its values, or the other values.
 /// </summary>
 /// <param name="Choices">The values that pick the arm (empty for the arm of the other values).</param>
@@ -21,6 +17,10 @@ public sealed record IrCaseAlternative(IReadOnlyList<IrChoice> Choices, bool IsO
 [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
 public sealed record IrCaseArm(IReadOnlyList<IrValue> Choices, bool IsOthers, int Line, IReadOnlyList<IrStatement> Body);
 
+/// <summary>
+/// How a <c>case</c> picks its branch and how it reads (v3.3.1 F): the front-end evaluates the selector and matches its
+/// choices (by value or as text, matching or not) and describes them; the branches are the IR's.
+/// </summary>
 internal interface IIrCaseSelection
 {
     /// <summary>The branch the selector picks now (-1: none, or no selector).</summary>
@@ -94,7 +94,7 @@ public sealed class IrCase : IrStatement
         return new IrCase
         {
             SourceLine = sourceLine,
-            Selection = new NeutralCaseSelection(selector, arms, sourceLine),
+            Selection = new NeutralCaseSelection(selector, arms),
             BranchBodies = [.. arms.Select(a => a.Body)],
         };
     }

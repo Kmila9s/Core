@@ -27,7 +27,7 @@ public sealed class IrConstant(IrValue value, IrForm form) : IIrOperand
 /// <param name="signal">The object.</param>
 /// <param name="form">Its form, as the language's kernels read it.</param>
 [Experimental(IrPreliminary.Diagnostic)]
-public sealed class IrObjectRead(IrSignal signal, IrForm form) : IIrOperand
+public sealed class IrObjectRead(IrSignal signal, IrForm form) : IIrOperand, IIrReadsSignals
 {
     /// <summary>The object read.</summary>
     public IrSignal Signal { get; } = signal ?? throw new ArgumentNullException(nameof(signal));
@@ -41,6 +41,8 @@ public sealed class IrObjectRead(IrSignal signal, IrForm form) : IIrOperand
         form = Form;
         return ctx.ReadObject(Signal);
     }
+
+    IEnumerable<IrSignal> IIrReadsSignals.Signals => [Signal];
 }
 
 /// <summary>
@@ -51,7 +53,7 @@ public sealed class IrObjectRead(IrSignal signal, IrForm form) : IIrOperand
 /// <param name="rising">True for a rising edge, false for a falling one.</param>
 /// <param name="form">The form of the boolean result, as the language's kernels read it.</param>
 [Experimental(IrPreliminary.Diagnostic)]
-public sealed class IrEdgeRead(IrSignal signal, bool rising, IrForm form) : IIrOperand
+public sealed class IrEdgeRead(IrSignal signal, bool rising, IrForm form) : IIrOperand, IIrReadsSignals
 {
     /// <summary>The signal.</summary>
     public IrSignal Signal { get; } = signal ?? throw new ArgumentNullException(nameof(signal));
@@ -62,18 +64,21 @@ public sealed class IrEdgeRead(IrSignal signal, bool rising, IrForm form) : IIrO
     /// <inheritdoc />
     public IrValue Read(EvalContext ctx, out IrForm form)
     {
-        form = _form;
+        form = Form;
         return IrValue.Boolean(ctx.IsEdge(Signal, Rising));
     }
 
-    private readonly IrForm _form = form ?? throw new ArgumentNullException(nameof(form));
+    /// <summary>The form of the boolean result.</summary>
+    public IrForm Form { get; } = form ?? throw new ArgumentNullException(nameof(form));
+
+    IEnumerable<IrSignal> IIrReadsSignals.Signals => [Signal];
 }
 
 /// <summary>A signal's event now (it changed in this instant), as a boolean (v3.3.3 N2, <see cref="EvalContext.HasEvent"/>).</summary>
 /// <param name="signal">The signal.</param>
 /// <param name="form">The form of the boolean result.</param>
 [Experimental(IrPreliminary.Diagnostic)]
-public sealed class IrEventRead(IrSignal signal, IrForm form) : IIrOperand
+public sealed class IrEventRead(IrSignal signal, IrForm form) : IIrOperand, IIrReadsSignals
 {
     /// <summary>The signal.</summary>
     public IrSignal Signal { get; } = signal ?? throw new ArgumentNullException(nameof(signal));
@@ -81,11 +86,14 @@ public sealed class IrEventRead(IrSignal signal, IrForm form) : IIrOperand
     /// <inheritdoc />
     public IrValue Read(EvalContext ctx, out IrForm form)
     {
-        form = _form;
+        form = Form;
         return IrValue.Boolean(ctx.HasEvent(Signal));
     }
 
-    private readonly IrForm _form = form ?? throw new ArgumentNullException(nameof(form));
+    /// <summary>The form of the boolean result.</summary>
+    public IrForm Form { get; } = form ?? throw new ArgumentNullException(nameof(form));
+
+    IEnumerable<IrSignal> IIrReadsSignals.Signals => [Signal];
 }
 
 /// <summary>
@@ -97,10 +105,9 @@ public sealed class IrEventRead(IrSignal signal, IrForm form) : IIrOperand
 /// <param name="form">The form of its result, as the language's kernels read it.</param>
 /// <param name="sourceLine">The line of the call.</param>
 [Experimental(IrPreliminary.Diagnostic)]
-public sealed class IrRoutineCall : IIrOperand
+public sealed class IrRoutineCall : IIrOperand, IIrReadsSignals
 {
     private readonly IrEval[] _args;
-    private readonly IrForm _form;
     private readonly int _line;
 
     /// <exception cref="ArgumentException"><paramref name="routine"/> is a procedure, or the count of arguments is not its formals'.</exception>
@@ -110,21 +117,33 @@ public sealed class IrRoutineCall : IIrOperand
         ArgumentNullException.ThrowIfNull(args);
         if (!routine.IsFunction)
             throw new ArgumentException($"the call at line {sourceLine} reads the procedure \"{routine.Name}\" as a function: a procedure is called by IrCall.Of", nameof(routine));
-        if (args.Count != routine.Formals.Count)
-            throw new ArgumentException($"the call to \"{routine.Name}\" at line {sourceLine} has {args.Count} argument(s); \"{routine.Name}\" (line {routine.SourceLine}) has {routine.Formals.Count} formal(s)", nameof(args));
-        (_args, _form, _line) = ([.. args], form ?? throw new ArgumentNullException(nameof(form)), sourceLine);
+        routine.CheckCount(args.Count, sourceLine);
+        (_args, Form, _line) = ([.. args], form ?? throw new ArgumentNullException(nameof(form)), sourceLine);
     }
 
     /// <summary>The function called.</summary>
     public IrRoutine Routine { get; }
 
+    /// <summary>The form of its result.</summary>
+    public IrForm Form { get; }
+
+    // The signals its arguments read (a wait until on the call waits on them).
+    IEnumerable<IrSignal> IIrReadsSignals.Signals => _args.SelectMany(IrEvalExpr.SignalsOf);
+
     /// <inheritdoc />
     public IrValue Read(EvalContext ctx, out IrForm form)
     {
-        var values = new IrValue[_args.Length];
+        var values = new IrValue?[_args.Length];
         for (int i = 0; i < values.Length; i++) values[i] = _args[i].Eval(ctx, out _);
-        form = _form;
+        form = Form;
         return Engine.Execution.Executor.RunFunction(ctx, new NeutralActivation(Routine, values, []), _line) is IrValue result ? result
             : throw new Engine.Models.SimulationRuntimeException($"the function \"{Routine.Name}\" (line {Routine.SourceLine}) ended without a return", _line);
     }
+}
+
+/// <summary>An operand that reads signals of the design (v3.3.3 N2): what a <c>wait until</c> on it waits on.</summary>
+internal interface IIrReadsSignals
+{
+    /// <summary>The signals it reads.</summary>
+    IEnumerable<IrSignal> Signals { get; }
 }

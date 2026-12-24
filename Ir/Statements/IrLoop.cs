@@ -125,6 +125,10 @@ public sealed class IrLoop : IrStatement
         };
     }
 
+    /// <summary>The parameters of the for loops in <paramref name="body"/> (nested statements included), as <paramref name="scope"/> resolves them.</summary>
+    internal static IEnumerable<IrSignal> ParametersIn(IReadOnlyList<IrStatement> body, IrScope scope) =>
+        IrWalk.Descendants(body).OfType<IrLoop>().Select(l => l.Range?.Parameter(scope)).OfType<IrSignal>();
+
     internal override Flow Execute(Executor x)
     {
         var frame = new LoopFrame { Body = Body, Loop = this };

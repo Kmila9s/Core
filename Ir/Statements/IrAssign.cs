@@ -90,7 +90,7 @@ public sealed class IrAssign : IrStatement
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">A negative delay, or a delay on a variable assignment.</exception>
     [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
-    public static IrAssign Simple(IrTarget target, IrExpr value, bool variable, int sourceLine, long afterFs = 0,
+    public static IrAssign Simple(IrSignalTarget target, IrExpr value, bool variable, int sourceLine, long afterFs = 0,
         DelayMechanism mechanism = DelayMechanism.Inertial)
     {
         ArgumentNullException.ThrowIfNull(target);

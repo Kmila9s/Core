@@ -68,6 +68,7 @@ public sealed class IrRoutine
             ArgumentNullException.ThrowIfNull(value);
             _body = value;
             _slots = null;
+            _declared = null;
         }
     }
 
@@ -79,10 +80,49 @@ public sealed class IrRoutine
     private Dictionary<IrSignal, int> BuildSlots()
     {
         var slots = new Dictionary<IrSignal, int>(ReferenceEqualityComparer.Instance);
-        foreach (var o in Formals.Select(f => f.Object).Concat(Locals.Select(l => l.Object))
-                     .Concat(IrWalk.Descendants(_body).OfType<IrLoop>().Select(l => (l.Range as NeutralForRange)?.Object).OfType<IrSignal>()))
+        foreach (var o in Formals.Select(f => f.Object).Concat(Locals.Select(l => l.Object)).Concat(IrLoop.ParametersIn(_body, IrBasicRuntime.Scope)))
             slots.TryAdd(o, slots.Count);
         return slots;
+    }
+
+    private (IrCells Owner, IrValue[] Values)? _declared;
+
+    /// <summary>The declared value of each slot by the running design's cells (worked out once per design, not per call).</summary>
+    internal IrValue[] DeclaredIn(IrCells cells)
+    {
+        if (_declared is { } d && ReferenceEquals(d.Owner, cells)) return d.Values;
+        var values = new IrValue[Slots.Count];
+        foreach (var (o, at) in Slots) values[at] = cells.Declared(o);
+        _declared = (cells, values);
+        return values;
+    }
+
+    /// <summary>The cells of the run <paramref name="ctx"/> belongs to; a routine runs only inside one.</summary>
+    internal IrCells CellsOf(EvalContext ctx) =>
+        ctx.Store?.Cells ?? throw new InvalidOperationException($"\"{Name}\" was called outside a run (an elaboration has no store)");
+
+    /// <summary>
+    /// The statements of <paramref name="body"/> and of the routines it calls, nested ones included, each routine once (a
+    /// recursive one too): what a process may run.
+    /// </summary>
+    internal static IEnumerable<IrStatement> Reachable(IReadOnlyList<IrStatement> body)
+    {
+        var visited = new HashSet<IrRoutine>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<IReadOnlyList<IrStatement>>([body]);
+        while (pending.TryPop(out var statements))
+            foreach (var statement in IrWalk.Descendants(statements))
+            {
+                yield return statement;
+                if (statement is IrCall { Procedure: NeutralProcedureCall call } && visited.Add(call.Routine)) pending.Push(call.Routine.Body);
+            }
+    }
+
+    /// <summary>Checks the count of arguments of a call at <paramref name="line"/>.</summary>
+    /// <exception cref="ArgumentException">It is not the count of formals.</exception>
+    internal void CheckCount(int count, int line)
+    {
+        if (count != Formals.Count)
+            throw new ArgumentException($"the call to \"{Name}\" at line {line} has {count} argument(s); \"{Name}\" (line {SourceLine}) has {Formals.Count} formal(s)", "args");
     }
 
     /// <summary>The variable an out or inout argument is copied to; null for an in argument.</summary>
@@ -94,8 +134,7 @@ public sealed class IrRoutine
     /// <exception cref="ArgumentException">A wrong count, an argument whose kind does not match its formal's mode, or an out/inout actual that is a signal or a port.</exception>
     internal void Check(IReadOnlyList<IrArg> args, int line)
     {
-        if (args.Count != Formals.Count)
-            throw new ArgumentException($"the call to \"{Name}\" at line {line} has {args.Count} argument(s); \"{Name}\" (line {SourceLine}) has {Formals.Count} formal(s)", nameof(args));
+        CheckCount(args.Count, line);
         for (int i = 0; i < args.Count; i++)
         {
             var formal = Formals[i];
@@ -131,7 +170,7 @@ public sealed record IrInOut(IrSignal Variable) : IrArg;
 /// frame (the body's reads and writes find its cells first, <see cref="EvalContext.CellOfObject"/>); Leave gives the caller's
 /// frame back, then copies the out and inout formals to their variables, resolved in the caller.
 /// </summary>
-internal sealed class NeutralActivation(IrRoutine routine, IrValue[] inValues, IReadOnlyList<IrArg> args) : IIrFrame
+internal sealed class NeutralActivation(IrRoutine routine, IrValue?[] inValues, IReadOnlyList<IrArg> args) : IIrFrame
 {
     private StoreCell[] _cells = [];
     private IIrFrame? _outer;
@@ -147,11 +186,12 @@ internal sealed class NeutralActivation(IrRoutine routine, IrValue[] inValues, I
 
     public void Enter(EvalContext ctx)
     {
-        var cells = ctx.Store?.Cells ?? throw new InvalidOperationException($"\"{routine.Name}\" was called outside a run");
         var slots = routine.Slots;
+        var declared = routine.DeclaredIn(routine.CellsOf(ctx));
         _cells = new StoreCell[slots.Count];
-        foreach (var (o, at) in slots) _cells[at] = cells.NewCell(o);
-        for (int i = 0; i < inValues.Length; i++) _cells[i].Write(inValues[i]);
+        // In and inout formals start from their argument, every other cell from its declared value.
+        foreach (var (o, at) in slots)
+            _cells[at] = new StoreCell(at < inValues.Length && inValues[at] is { } given ? given : declared[at], o.Type, o.EnumLiterals, 0);
         _outer = ctx.Frame;
         ctx.Frame = this;
         foreach (var local in routine.Locals)
@@ -172,20 +212,17 @@ internal sealed class NeutralActivation(IrRoutine routine, IrValue[] inValues, I
 
     public void Unbind(EvalContext ctx) => ctx.Frame = _outer;
 
-    /// <summary>The values of the in and inout arguments of <paramref name="args"/>, in the caller (before the call enters); out formals start at their declared value.</summary>
-    public static IrValue[] InValues(EvalContext ctx, IrRoutine routine, IReadOnlyList<IrArg> args, int line)
+    /// <summary>The values of the in and inout arguments of <paramref name="args"/>, read in the caller (before the call enters); null for an out formal.</summary>
+    public static IrValue?[] InValues(EvalContext ctx, IrRoutine routine, IReadOnlyList<IrArg> args, int line)
     {
-        int count = 0;
-        for (int i = 0; i < args.Count; i++) if (args[i] is not IrOut) count = i + 1;
-        var values = new IrValue[count];
-        var cells = ctx.Store?.Cells ?? throw new InvalidOperationException($"\"{routine.Name}\" was called outside a run");
-        for (int i = 0; i < count; i++)
+        var values = new IrValue?[args.Count];
+        for (int i = 0; i < values.Length; i++)
             values[i] = args[i] switch
             {
                 IrIn a => a.Value.Value(ctx, null, out _),
                 IrInOut { Variable: var v } => (ctx.CellOfObject(v) ?? throw new SimulationRuntimeException(
                     $"the inout argument \"{v.Name}\" of the call to \"{routine.Name}\" has no cell where the call is made", line)).Packed,
-                _ => cells.Declared(routine.Formals[i].Object),
+                _ => null,
             };
         return values;
     }

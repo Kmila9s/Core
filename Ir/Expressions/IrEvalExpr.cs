@@ -17,23 +17,29 @@ internal sealed class IrEvalExpr : IrExpr
         _truth = truth;
         Tree = build(this) ?? throw new ArgumentException(
             $"the builder of the expression \"{text}\" (line {sourceLine}) returned no tree", nameof(build));
-        ReadsState = Reads(Tree);
+        ReadsState = Leaves(Tree).Any(l => l is not IrConstant);
     }
 
     internal override IrEval Tree { get; }
 
     internal override bool ReadsState { get; }
 
-    // True when a leaf is anything but a constant (an object, a call, an attribute).
-    private static bool Reads(IrEval node) => node switch
+    /// <summary>
+    /// The operands at the leaves of <paramref name="node"/>, left to right (null for a node of another kind, which counts as
+    /// reading state).
+    /// </summary>
+    internal static IEnumerable<IIrOperand?> Leaves(IrEval node) => node switch
     {
-        IrEvalOperand { Operand: IrConstant } => false,
-        IrEvalOperand => true,
-        IrEvalUnary u => Reads(u.Operand),
-        IrEvalBinary b => Reads(b.Left) || Reads(b.Right),
-        IrEvalMalformed m => m.Before.Any(Reads),
-        _ => true,
+        IrEvalOperand o => [o.Operand],
+        IrEvalUnary u => Leaves(u.Operand),
+        IrEvalBinary b => Leaves(b.Left).Concat(Leaves(b.Right)),
+        IrEvalMalformed m => m.Before.SelectMany(Leaves),
+        _ => [null],
     };
+
+    /// <summary>The signals the tree <paramref name="node"/> reads (objects, edges, events, a call's arguments), without repeats.</summary>
+    internal static IEnumerable<IrSignal> SignalsOf(IrEval node) =>
+        Leaves(node).OfType<IIrReadsSignals>().SelectMany(l => l.Signals).Distinct();
 
     internal override object Evaluate(EvalContext ctx, string? target) => Tree.Eval(ctx, out _);
 
