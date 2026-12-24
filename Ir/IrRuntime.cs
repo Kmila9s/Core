@@ -1,4 +1,5 @@
 using Interpreter.Engine;
+using Interpreter.Ir.Expressions;
 using Interpreter.Ir.Statements;
 using Interpreter.Ir.Values;
 
@@ -16,6 +17,12 @@ public abstract class IrRuntime
 
     /// <summary>How the language of the load compares its identifiers (G45, v3.3.2).</summary>
     public abstract IrNames Names { get; }
+
+    /// <summary>
+    /// What the language's operators do outside the front-end (v3.3.3 N4): the width of a result and the integer
+    /// arithmetic constants fold with, as synthesis applies them over the IR.
+    /// </summary>
+    public abstract IIrOperatorRules Operators { get; }
 
     /// <summary>The load's own simulation state, for evaluations outside a run (<c>now</c> = 0, its messages, its readers).</summary>
     internal abstract SimulationContext Elaboration { get; }

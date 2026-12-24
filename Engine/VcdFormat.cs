@@ -53,35 +53,44 @@ public static class VcdFormat
         return (d < 0 ? "-" : string.Empty) + mantissa + (exp10 != 0 ? "e" + exp10.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty);
     }
 
-    /// <summary>A logic value of <paramref name="width"/> bits as VCD writes it (a boolean as one bit); none is all <c>x</c>.</summary>
-    public static string Bits(IrValue? value, int width) => value switch
+    /// <summary>
+    /// A logic value of <paramref name="width"/> bits as VCD writes it (a boolean as one bit); none is all <c>x</c>. Each state
+    /// is spelled by <paramref name="logic"/> (<see cref="IrLogicSystem.VcdChar"/>, v3.3.3 N5); null, for a history filled by
+    /// hand, uses the canonical form (<see cref="IrLogic.VcdChar"/>).
+    /// </summary>
+    public static string Bits(IrValue? value, int width, IrLogicSystem? logic) => value switch
     {
-        null or { Kind: IrValueKind.None } => Bits((string?)null, width),
+        null or { Kind: IrValueKind.None } => Bits((string?)null, width, logic),
         { Kind: IrValueKind.Boolean } => value.Value.Bool ? "1" : "0",
-        _ => Bits(value.Value.ToString(), width),
+        _ => Bits(value.Value.ToString(), width, logic),
     };
 
     /// <summary>
-    /// A logic value's text (null: none) as VCD bits: one character for one bit, else <c>b</c>, the bits and a space. The nine
-    /// states are written as they are (upper case, like GHDL); anything else is unknown (<c>X</c>).
+    /// A logic value's text (null: none) as VCD bits: one character for one bit, else <c>b</c>, the bits and a space. Each
+    /// character is written as <paramref name="logic"/> spells it (null: the canonical form, the nine states as they are, upper
+    /// case, like GHDL); one that is no state is written as the system writes an unknown value.
     /// </summary>
-    public static string Bits(string? valueStr, int width)
+    public static string Bits(string? valueStr, int width, IrLogicSystem? logic)
     {
         if (valueStr == null)
             return width == 1 ? "x" : $"b{new string('x', width)} ";
-        static char Bit(char c) => IrLogic.IsState(c) ? IrLogic.Norm(c) : 'X';
         if (width == 1)
-            return valueStr.Length == 1 ? Bit(valueStr[0]).ToString()
+            return valueStr.Length == 1 ? Bit(valueStr[0], logic).ToString()
                 // A boolean is dumped as one bit, like GHDL (false → 0, true → 1).
                 : bool.TryParse(valueStr, out bool flag) ? (flag ? "1" : "0")
-                : "X";
-        return string.Create(valueStr.Length + 2, valueStr, static (r, src) =>
+                : Bit(NotAState, logic).ToString();
+        return string.Create(valueStr.Length + 2, (valueStr, logic), static (r, state) =>
         {
             r[0] = 'b';
-            for (int i = 0; i < src.Length; i++) r[i + 1] = Bit(src[i]);
+            for (int i = 0; i < state.valueStr.Length; i++) r[i + 1] = Bit(state.valueStr[i], state.logic);
             r[^1] = ' ';
         });
     }
+
+    /// <summary>A character that is no logic state: <see cref="IrLogicSystem.VcdChar"/> of it is how the system writes an unknown value.</summary>
+    private const char NotAState = '?';
+
+    private static char Bit(char c, IrLogicSystem? logic) => logic is null ? IrLogic.VcdChar(c) : logic.VcdChar(c);
 
     /// <summary>
     /// The identifier of column <paramref name="index"/> (0, 1, …): printable ASCII from <c>!</c> to <c>~</c>, a base-94

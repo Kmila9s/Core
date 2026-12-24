@@ -24,6 +24,9 @@ public sealed record IrConst(string Text, object? Value, IrTypeKind Type, int Wi
     /// <summary>The literals of its type when it is an enumeration literal (<see cref="IrTypeKind.Enum"/>): its encoding; null otherwise.</summary>
     public IReadOnlyList<string>? EnumLiterals { get; init; }
 
+    /// <summary>The integer constant <paramref name="n"/>: its decimal text, the number, 32 bits wide (the IR's integer).</summary>
+    public static IrConst Integer(long n) => new(n.ToString(System.Globalization.CultureInfo.InvariantCulture), n, IrTypeKind.Integer, 32);
+
     /// <inheritdoc />
     public override T Accept<T>(IIrNodeVisitor<T> visitor) => visitor.Visit(this);
 }

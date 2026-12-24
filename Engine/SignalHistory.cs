@@ -55,6 +55,13 @@ public class SignalHistory
     public IrNames Names { get; set; } = IrNames.CaseSensitive;
 
     /// <summary>
+    /// The recorded design's logic system (v3.3.3 N5, <see cref="IrDesign.Logic"/>): which states a value may hold and how
+    /// <see cref="ExportToVcd"/> writes them. The engine sets it from the design it runs; a history filled by hand has none and
+    /// is written in the canonical form (<see cref="IrLogic.VcdChar"/>).
+    /// </summary>
+    public IrLogicSystem? Logic { get; set; }
+
+    /// <summary>
     /// Maximum (time, value) samples retained per signal while recording. Once a
     /// signal exceeds this, the oldest samples are FIFO-evicted in amortized-O(1)
     /// batches so a long / free-running simulation keeps BOUNDED memory — the
@@ -462,7 +469,7 @@ public class SignalHistory
     {
         lock (_lock)
         {
-            return VcdWriter.Write(_history, moduleName, signalNames, Names, Scopes);
+            return VcdWriter.Write(_history, moduleName, signalNames, Names, Scopes, Logic);
         }
     }
 

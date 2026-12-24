@@ -9,9 +9,9 @@ public enum IrValueKind : byte
 {
     /// <summary>No value (an object never written and without a default).</summary>
     None,
-    /// <summary>One IEEE 1164 value (<c>std_logic</c>).</summary>
+    /// <summary>One canonical logic state (<see cref="IrLogic.States"/>; VHDL's <c>std_logic</c>).</summary>
     Logic,
-    /// <summary>A vector of IEEE 1164 values (<see cref="LogicVector"/>): logic vectors, signed/unsigned, records and arrays of bits packed.</summary>
+    /// <summary>A vector of canonical logic states (<see cref="LogicVector"/>): logic vectors, signed/unsigned, records and arrays of bits packed.</summary>
     Vector,
     /// <summary>An integer (64 bits; wider in <see cref="IrValue.Big"/>).</summary>
     Integer,
@@ -51,8 +51,8 @@ public readonly struct IrValue : IEquatable<IrValue>
     /// <summary>No value.</summary>
     public static IrValue None => default;
 
-    /// <summary>One IEEE 1164 value; <paramref name="c"/> must be one of <c>UX01ZWLH-</c> (upper case).</summary>
-    /// <exception cref="ArgumentException">The character is not a std_logic value.</exception>
+    /// <summary>One canonical logic state (<see cref="IrLogic.States"/>); <paramref name="c"/> must be one of <c>UX01ZWLH-</c> (upper case).</summary>
+    /// <exception cref="ArgumentException">The character is not a logic state.</exception>
     public static IrValue Logic(char c)
     {
         int i = IrLogic.IndexOf(c);

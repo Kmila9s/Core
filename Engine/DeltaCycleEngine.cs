@@ -463,6 +463,7 @@ public class DeltaCycleEngine : IDisposable
         _signalHistory.IsRecording = !disableHistory;
         _signalHistory.Names = design.Names;
         _signalHistory.Scopes = design.ScopeTree;
+        _signalHistory.Logic = design.Logic;
 
         // F-G-08 pass 3 diag (2026-07-16): opt-in truncate-on-cap mode for
         // measuring delta-cap behaviour past the first hit.
