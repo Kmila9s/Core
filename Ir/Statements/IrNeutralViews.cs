@@ -1,4 +1,5 @@
 using Interpreter.Engine;
+using Interpreter.Engine.Models;
 using Interpreter.Ir.Expressions;
 using Interpreter.Ir.Values;
 
@@ -61,4 +62,83 @@ internal sealed class NeutralSensitivity(IrSignal[] on) : IIrWaitSensitivity
     public IReadOnlyList<IrSignal> On(IrScope scope) => on;
     public string? OnText(bool hasCondition) => hasCondition || on.Length == 0 ? null : string.Join(", ", on.Select(s => s.Name));
     public WaitKeys Resolve(EvalContext ctx) => new(on, on, []);
+}
+
+/// <summary>
+/// The range of a for loop built from the core's parts (v3.3.3 N2, <see cref="IrLoop.For"/>): bounds evaluated once on entry
+/// as integers, the parameter an integer object of the design written at each iteration.
+/// </summary>
+internal sealed class NeutralForRange(IrSignal parameter, IrExpr first, IrExpr last, bool ascending, int line) : IIrForRange
+{
+    public (int Start, int End) Bounds(EvalContext ctx) => (Bound(ctx, first, "first"), Bound(ctx, last, "last"));
+
+    private int Bound(EvalContext ctx, IrExpr bound, string which)
+    {
+        var value = bound.Value(ctx, null, out _);
+        if (value.Kind != IrValueKind.Integer || value.Int64 is < int.MinValue or > int.MaxValue)
+            throw new SimulationRuntimeException(
+                $"the {which} bound of \"{Text}\" is {value} ({value.Kind}): a for loop built from the core's parts counts over integers of 32 bits", line);
+        return (int)value.Int64;
+    }
+
+    public bool AscendingNow(EvalContext ctx) => ascending;
+
+    public void SetParameter(EvalContext ctx, long value) =>
+        (ctx.Store?.CellOf(parameter) ?? throw new SimulationRuntimeException(
+            $"the loop parameter \"{parameter.Name}\" has no cell in this run (IrBasicRuntime.Seal numbers the parameters of the design's loops)", line))
+        .Write(IrValue.Integer(value));
+
+    public void Declare(IrScope scope) { } // the front-end built the parameter; Seal numbers it
+
+    public IrSignal? Parameter(IrScope scope) => parameter;
+
+    public IrNode First(IrScope scope) => first.RootIn(scope);
+
+    public IrNode Last(IrScope scope) => last.RootIn(scope);
+
+    public bool Ascending => ascending;
+
+    public IrRange? StaticRange => null;
+
+    public string Text => $"for {parameter.Name} in {first.Text} {(ascending ? "to" : "downto")} {last.Text}";
+
+    public IEnumerable<IrExpr> Expressions => [first, last];
+}
+
+/// <summary>
+/// The choices of a case built from the core's parts (v3.3.3 N2, <see cref="IrCase.Of"/>): the first arm with a choice equal
+/// to the selector's value (<see cref="IrValue.Equals(IrValue)"/>), else the arm of the other values, else none.
+/// </summary>
+internal sealed class NeutralCaseSelection(IrExpr selector, IReadOnlyList<IrCaseArm> arms, int line) : IIrCaseSelection
+{
+    public int Pick(EvalContext ctx)
+    {
+        var value = selector.Value(ctx, null, out _);
+        int others = -1;
+        for (int i = 0; i < arms.Count; i++)
+        {
+            if (arms[i].IsOthers) { others = i; continue; }
+            foreach (var choice in arms[i].Choices)
+                if (choice.Equals(value)) return i;
+        }
+        return others;
+    }
+
+    public int BranchLine(int index) => arms[index].Line;
+
+    public IrNode Selector(IrScope scope) => selector.RootIn(scope);
+
+    public string? SelectorText => selector.Text;
+
+    public bool Matching => false;
+
+    public IReadOnlyList<(IReadOnlyList<IrChoice> Choices, bool IsOthers, int Line, string Text)> Alternatives(IrScope scope) =>
+        [.. arms.Select(a => ((IReadOnlyList<IrChoice>)(a.IsOthers ? [IrChoiceOthers.Instance] : [.. a.Choices.Select(c => (IrChoice)new IrChoiceValue(c.ToString()))]),
+            a.IsOthers, a.Line, a.IsOthers ? "others" : string.Join(" | ", a.Choices)))];
+
+    public string Text => $"case {selector.Text}";
+
+    public IEnumerable<object> ReadItems => [selector];
+
+    public int Line => line;
 }
