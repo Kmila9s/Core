@@ -61,6 +61,9 @@ public class DeltaCycleEngine : IDisposable
     /// <summary>The signals written from outside the design at the current instant (<see cref="Deposit"/>) that changed.</summary>
     private readonly HashSet<IrSignal> _deposited = new();
 
+    /// <summary>The real signals this run already warned hold a value that is not a number (once each, v3.3.3 N6).</summary>
+    private readonly HashSet<IrSignal> _unreadableReals = new();
+
     /// <summary>The sensitivity-driven units, in declaration order (the order they run in a delta).</summary>
     private readonly List<ProcessState> _sensitive = new();
 
@@ -411,6 +414,18 @@ public class DeltaCycleEngine : IDisposable
     public IrValue Read(IrSignal signal) => _store.Read(signal);
 
     /// <summary>
+    /// Warns once per run (rule 25) when the real signal <paramref name="signal"/> holds a value that is not a number: its VCD
+    /// column can only write 0.0 for it. A front-end gives a real signal reals; this names the signal, the value and the line.
+    /// </summary>
+    private void WarnUnreadableReal(IrSignal signal, IrValue value, int line)
+    {
+        if (signal.Type != IrTypeKind.Real || VcdWriter.TryReal(value, out _) || !_unreadableReals.Add(signal)) return;
+        Simulation.Reports.Emit(
+            $"the real signal \"{signal.Name}\" holds \"{value}\" ({value.Kind}), which is not a number: its VCD column writes 0.0 " +
+            "while it holds it (internal: the front-end gave a real signal a value of another type)", "warning", line);
+    }
+
+    /// <summary>
     /// Writes <paramref name="value"/> to <paramref name="signal"/> (or to its <paramref name="part"/>)
     /// from outside the design — a clock edge, a stimulus, a Visual Run input — at the current
     /// instant: an <c>inout</c> port through its external driver, anything else at once. The
@@ -425,6 +440,7 @@ public class DeltaCycleEngine : IDisposable
         var at = new SimTime(_nowFs, 0);
         var now = _store.Read(signal);
         _signalHistory.RecordChange(signal, at, now);
+        WarnUnreadableReal(signal, now, 0);
         if (old == now) return;
         _deposited.Add(signal);
         Simulation.Signals.OnDeposit(signal, old, at);
@@ -450,6 +466,7 @@ public class DeltaCycleEngine : IDisposable
             throw new InvalidOperationException(
                 $"design '{design.Name}' has no architecture: nothing to simulate (add an architecture, or simulate a unit that has one)");
         Simulation = simulation ?? new SimulationContext();
+        _unreadableReals.Clear();
         _context = design.Runtime.StartRun(design, seed ?? RunSeed.Declared, Simulation, Strict);
         _store = _context.Store!;
         Simulation.Signals.Attach(_store, design.Logic);
@@ -477,7 +494,12 @@ public class DeltaCycleEngine : IDisposable
         }
 
         // Register all signals with the history recorder
-        foreach (var signal in _store.Objects) _signalHistory.RegisterSignal(signal, _store.Read(signal));
+        foreach (var signal in _store.Objects)
+        {
+            var initial = _store.Read(signal);
+            _signalHistory.RegisterSignal(signal, initial);
+            WarnUnreadableReal(signal, initial, 0); // its declaration has no line in the IR: the message names the signal
+        }
 
         // A wait-driven process first runs at time 0; a sensitivity-driven unit runs on
         // the events of its sensitivity (all of them at time 0).
@@ -750,6 +772,7 @@ public class DeltaCycleEngine : IDisposable
         {
             var value = _store.Read(signal);
             _signalHistory.RecordChange(signal, timeMoment, value, line);
+            if (signal.Type == IrTypeKind.Real) WarnUnreadableReal(signal, value, line);
             lines[signal] = line;
             oldValues[signal] = oldValuesThisDelta.GetValueOrDefault(signal);
             if (values != null) values[signal] = value;
