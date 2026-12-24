@@ -17,6 +17,24 @@ public abstract class IrExpr
         SourceLine = sourceLine;
     }
 
+    /// <summary>
+    /// An expression a front-end built as a tree over its own kernels and operands (v3.3.3 N2): <paramref name="build"/> is
+    /// given the expression being made (an <see cref="Expressions.IrEvalBinary"/> names it as its site) and returns its tree.
+    /// As a condition it holds by <paramref name="truth"/>; without one a boolean holds when true, a logic value when
+    /// <c>'1'</c> and an integer when not 0.
+    /// </summary>
+    /// <param name="text">The expression as written (diagnostics, the statement texts).</param>
+    /// <param name="sourceLine">1-based source line (0 = unknown).</param>
+    /// <param name="build">Builds the tree; called once, now.</param>
+    /// <param name="truth">The language's truth of a value, or null for the default.</param>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrExpr Compile(string text, int sourceLine, Func<IrExpr, Expressions.IrEval> build, Func<IrValue, bool>? truth = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(build);
+        return new Expressions.IrEvalExpr(text, sourceLine, build, truth);
+    }
+
     /// <summary>The expression as written (diagnostics, flow diagrams, resources).</summary>
     public string Text { get; }
 

@@ -16,6 +16,8 @@
     <AndroidUseAndroidX>true</AndroidUseAndroidX>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <NoWarn>$(NoWarn);CS1587;CS1591;CS1570;CS1573;CS1574;CS1998;CS8602;CS8604;CS8625;CS0219;CS0618;CS4014</NoWarn>
+    <!-- v3.3.3 N2: the core builds on its own preliminary API ([Experimental]); only its users outside the core see the diagnostic. -->
+    <NoWarn>$(NoWarn);KMILA_IR_PRELIMINARY</NoWarn>
     <!-- Workstation GC for low-RAM device targeting (mobile / embedded MAUI heads), as Parser and Interpreter. -->
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>

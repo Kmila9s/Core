@@ -33,6 +33,21 @@ public sealed class IrWait : IrStatement
         _timeoutText = timeoutText;
     }
 
+    /// <summary>A wait for <paramref name="fs"/> femtoseconds, built from the core's parts (v3.3.3 N2).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A negative time.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrWait For(long fs, int sourceLine)
+    {
+        if (fs < 0) throw new ArgumentOutOfRangeException(nameof(fs), fs, $"the time of a wait at line {sourceLine} is negative");
+        return new IrWait(NeutralSensitivity.None, null, null, fs, timed: true, conditional: false, forever: false, IrTime.Readable((ulong)fs))
+            { SourceLine = sourceLine };
+    }
+
+    /// <summary>A wait that never resumes (<c>wait;</c>), built from the core's parts (v3.3.3 N2).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public static IrWait Indefinite(int sourceLine) =>
+        new(NeutralSensitivity.None, null, null, 0, timed: false, conditional: false, forever: true, null) { SourceLine = sourceLine };
+
     /// <summary>The objects whose change resumes it (the <c>on</c> list, or those the <c>until</c> condition reads).</summary>
     public IReadOnlyList<IrSignal> On => _sensitivity.On(BoundScope);
 

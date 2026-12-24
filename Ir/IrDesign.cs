@@ -60,17 +60,20 @@ public sealed class IrDesign
     /// <summary>Where the lines of an elaborated design come from (G82); null for a design as written.</summary>
     public IIrLineMap? LineMap { get; init; }
 
-    /// <summary>The parsed object behind each of its signals, numbered: each run's <see cref="SignalStore"/> holds their values by that number.</summary>
-    internal IrCells Cells { get; init; } = null!;
+    /// <summary>
+    /// The parsed object behind each of its signals, numbered: each run's <see cref="SignalStore"/> holds their values by that number.
+    /// Set by its lowering, or later by <see cref="IrBasicRuntime.Seal"/> (v3.3.3 N2: a design built from the core's parts).
+    /// </summary>
+    internal IrCells Cells { get; set; } = null!;
 
     /// <summary>
     /// The <c>for</c> parameters of the processes (v3.2.7 C3b): objects of the run like the process variables (each run
     /// holds their values), not described as the process's objects.
     /// </summary>
-    internal IReadOnlyList<IrSignal> LoopParameters { get; init; } = [];
+    internal IReadOnlyList<IrSignal> LoopParameters { get; set; } = [];
 
     /// <summary>Where the design's objects resolve when its statements are described (v3.2.4 D).</summary>
-    internal IrScope Scope { get; init; } = null!;
+    internal IrScope Scope { get; set; } = null!;
 
     private readonly IrRuntime? _runtime;
 
