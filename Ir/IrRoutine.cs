@@ -104,7 +104,7 @@ public sealed class IrRoutine
                 throw new ArgumentException($"argument {i + 1} of the call to \"{Name}\" at line {line} is {given}; the formal \"{formal.Object.Name}\" is {formal.Mode}", nameof(args));
             if (CopiedTo(args[i]) is { Kind: IrObjectKind.Signal or IrObjectKind.Port } v)
                 throw new ArgumentException(
-                    $"argument {i + 1} of the call to \"{Name}\" at line {line} gives the {v.Kind.ToString().ToLowerInvariant()} \"{v.Name}\" to the {formal.Mode} formal " +
+                    $"argument {i + 1} of the call to \"{Name}\" at line {line} gives the {(v.Kind == IrObjectKind.Port ? "port" : "signal")} \"{v.Name}\" to the {formal.Mode} formal " +
                     $"\"{formal.Object.Name}\": the core's routines copy out to variables only; signal actuals come with v3.3.4", nameof(args));
         }
     }
