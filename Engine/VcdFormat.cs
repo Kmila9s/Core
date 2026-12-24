@@ -78,7 +78,7 @@ public static class VcdFormat
             return valueStr.Length == 1 ? Bit(valueStr[0], logic).ToString()
                 // A boolean is dumped as one bit, like GHDL (false → 0, true → 1).
                 : bool.TryParse(valueStr, out bool flag) ? (flag ? "1" : "0")
-                : Bit('?', logic).ToString();
+                : Bit(NotAState, logic).ToString();
         return string.Create(valueStr.Length + 2, (valueStr, logic), static (r, state) =>
         {
             r[0] = 'b';
@@ -86,6 +86,9 @@ public static class VcdFormat
             r[^1] = ' ';
         });
     }
+
+    /// <summary>A character that is no logic state: <see cref="IrLogicSystem.VcdChar"/> of it is how the system writes an unknown value.</summary>
+    private const char NotAState = '?';
 
     private static char Bit(char c, IrLogicSystem? logic) => logic is null ? IrLogic.VcdChar(c) : logic.VcdChar(c);
 
