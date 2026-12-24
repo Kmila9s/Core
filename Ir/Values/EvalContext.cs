@@ -57,6 +57,24 @@ public sealed class EvalContext
             $"\"{signal.Name}\" ({signal.Kind}) is not an object of the running design: an operand reads only the design's ports, signals and variables")).Packed;
     }
 
+    /// <summary>True when <paramref name="signal"/> changed value in the current instant (its <c>'event</c>; v3.3.3 N2).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public bool HasEvent(IrSignal signal) => Simulation.Signals.Event(signal ?? throw new ArgumentNullException(nameof(signal)));
+
+    /// <summary>The value <paramref name="signal"/> held before its last change; false when it never changed (v3.3.3 N2).</summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public bool TryLastValue(IrSignal signal, out IrValue value) =>
+        Simulation.Signals.TryLastValue(signal ?? throw new ArgumentNullException(nameof(signal)), out value);
+
+    /// <summary>
+    /// True when <paramref name="signal"/> has a rising (or, with <paramref name="rising"/> false, a falling) edge now: it
+    /// changed in this instant, from its last value to its value now, as the design's logic system defines an edge
+    /// (<see cref="IrLogicSystem.IsRising"/>; v3.3.3 N2).
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.Experimental(IrPreliminary.Diagnostic)]
+    public bool IsEdge(IrSignal signal, bool rising) =>
+        HasEvent(signal) && TryLastValue(signal, out var before) && Simulation.Signals.IsEdge(before, ReadObject(signal), rising, signal.Name);
+
     /// <summary>True for a strict run.</summary>
     public bool Strict { get; }
 

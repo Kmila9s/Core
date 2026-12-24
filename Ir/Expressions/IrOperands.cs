@@ -42,3 +42,48 @@ public sealed class IrObjectRead(IrSignal signal, IrForm form) : IIrOperand
         return ctx.ReadObject(Signal);
     }
 }
+
+/// <summary>
+/// A rising (or falling) edge of a signal now, as a boolean (v3.3.3 N2): the language's <c>rising_edge</c>, by the design's
+/// logic system (<see cref="EvalContext.IsEdge"/>).
+/// </summary>
+/// <param name="signal">The signal.</param>
+/// <param name="rising">True for a rising edge, false for a falling one.</param>
+/// <param name="form">The form of the boolean result, as the language's kernels read it.</param>
+[Experimental(IrPreliminary.Diagnostic)]
+public sealed class IrEdgeRead(IrSignal signal, bool rising, IrForm form) : IIrOperand
+{
+    /// <summary>The signal.</summary>
+    public IrSignal Signal { get; } = signal ?? throw new ArgumentNullException(nameof(signal));
+
+    /// <summary>True for a rising edge.</summary>
+    public bool Rising { get; } = rising;
+
+    /// <inheritdoc />
+    public IrValue Read(EvalContext ctx, out IrForm form)
+    {
+        form = _form;
+        return IrValue.Boolean(ctx.IsEdge(Signal, Rising));
+    }
+
+    private readonly IrForm _form = form ?? throw new ArgumentNullException(nameof(form));
+}
+
+/// <summary>A signal's event now (it changed in this instant), as a boolean (v3.3.3 N2, <see cref="EvalContext.HasEvent"/>).</summary>
+/// <param name="signal">The signal.</param>
+/// <param name="form">The form of the boolean result.</param>
+[Experimental(IrPreliminary.Diagnostic)]
+public sealed class IrEventRead(IrSignal signal, IrForm form) : IIrOperand
+{
+    /// <summary>The signal.</summary>
+    public IrSignal Signal { get; } = signal ?? throw new ArgumentNullException(nameof(signal));
+
+    /// <inheritdoc />
+    public IrValue Read(EvalContext ctx, out IrForm form)
+    {
+        form = _form;
+        return IrValue.Boolean(ctx.HasEvent(Signal));
+    }
+
+    private readonly IrForm _form = form ?? throw new ArgumentNullException(nameof(form));
+}

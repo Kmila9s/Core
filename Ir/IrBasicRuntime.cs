@@ -10,7 +10,7 @@ namespace Interpreter.Ir;
 /// <summary>
 /// The runtime of a front-end that builds its IR with the core's public parts (v3.3.3 N2): the expressions it writes as
 /// <see cref="IrEval"/> trees (<see cref="IrExpr.Compile"/>), the statements it composes from the core's factories
-/// (<see cref="IrAssign.Simple"/>, <see cref="IrWait.For"/>, …). It starts a run over the design's objects, each at its
+/// (<see cref="IrAssign.Simple"/>, <see cref="IrWait.ForTime"/>, …). It starts a run over the design's objects, each at its
 /// declared value (<see cref="DeclaredValue"/>), and declares a process's drivers from the signals its assignments write.
 /// A language gives its identifier rule (<see cref="IrNames"/>) and its operator rules; it may derive to say how its
 /// objects start. Preliminary: SvFrontend validates it in v3.3.4.
