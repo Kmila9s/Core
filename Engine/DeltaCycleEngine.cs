@@ -419,7 +419,9 @@ public class DeltaCycleEngine : IDisposable
     /// </summary>
     private void WarnUnreadableReal(IrSignal signal, IrValue value, int line)
     {
-        if (signal.Type != IrTypeKind.Real || VcdWriter.TryReal(value, out _) || !_unreadableReals.Add(signal)) return;
+        // A double is the common case; a signal already warned of is not parsed again.
+        if (signal.Type != IrTypeKind.Real || value.Kind == IrValueKind.Real || _unreadableReals.Contains(signal)
+            || VcdWriter.TryReal(value, out _) || !_unreadableReals.Add(signal)) return;
         Simulation.Reports.Emit(
             $"the real signal \"{signal.Name}\" holds \"{value}\" ({value.Kind}), which is not a number: its VCD column writes 0.0 " +
             "while it holds it (internal: the front-end gave a real signal a value of another type)", "warning", line);
@@ -772,7 +774,7 @@ public class DeltaCycleEngine : IDisposable
         {
             var value = _store.Read(signal);
             _signalHistory.RecordChange(signal, timeMoment, value, line);
-            if (signal.Type == IrTypeKind.Real) WarnUnreadableReal(signal, value, line);
+            WarnUnreadableReal(signal, value, line);
             lines[signal] = line;
             oldValues[signal] = oldValuesThisDelta.GetValueOrDefault(signal);
             if (values != null) values[signal] = value;
