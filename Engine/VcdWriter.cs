@@ -294,13 +294,25 @@ internal sealed class VcdWriter
     /// <summary>The text of a value (empty for none): what an enumeration is read from.</summary>
     private static string TextOf(IrValue? value) => value?.ToString() ?? string.Empty;
 
-    /// <summary>The real a real column dumps: the value's own, else its text read as one (0.0 when none or not a number).</summary>
-    private static double RealOf(IrValue? value) => value switch
+    /// <summary>
+    /// The real a real column dumps: the value's own, else its text read as one; 0.0 when none, or when it is not a number
+    /// (the engine warned about that one when the value was recorded, <see cref="DeltaCycleEngine"/>, v3.3.3 N6).
+    /// </summary>
+    private static double RealOf(IrValue? value) => TryReal(value, out double d) ? d : 0.0;
+
+    /// <summary>
+    /// The real <paramref name="value"/> holds: its own, or its text read as one; 0.0 for none. False when it holds
+    /// something that is not a number (a front-end gave a real signal a value of another type).
+    /// </summary>
+    internal static bool TryReal(IrValue? value, out double real)
     {
-        null or { Kind: IrValueKind.None } => 0.0,
-        { Kind: IrValueKind.Real } => value.Value.Double,
-        _ => double.TryParse(value.Value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : 0.0,
-    };
+        switch (value)
+        {
+            case null or { Kind: IrValueKind.None }: real = 0.0; return true;
+            case { Kind: IrValueKind.Real }: real = value.Value.Double; return true;
+            default: return double.TryParse(value.Value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out real);
+        }
+    }
 
     /// <summary>
     /// The width of a signal in bits: the declared one, else the length of its last value when that is a vector of the
