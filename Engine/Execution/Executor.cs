@@ -101,6 +101,12 @@ internal sealed class Executor
         if (Context.Depth >= MaxCallDepth)
             throw new SimulationRuntimeException(
                 $"subprogram calls nested deeper than {MaxCallDepth} (\"{activation.Name}\")", line);
+        // A function call runs on the .NET stack (RunFunction): on a thread with a small stack (a server's pool) it ends before
+        // MaxCallDepth; an error then, never a stack overflow that ends the process.
+        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new SimulationRuntimeException(
+                $"subprogram calls nested {Context.Depth} deep (\"{activation.Name}\") use up the stack this host gives a run; " +
+                "a recursion this deep needs a loop instead", line);
         Context.Depth++;
         activation.Enter(Context);
         var call = new CallFrame { Body = activation.Statements, Frame = activation, Line = line };
@@ -223,6 +229,7 @@ internal sealed class Executor
         var x = new Executor(ctx, scheduler: null, conditionTaken: null);
         int saved = ctx.Depth;
         var current = ctx.Frame;
+        bool returned = false;
         try
         {
             x.PushCall(activation, line);
@@ -232,10 +239,17 @@ internal sealed class Executor
                 throw new InvalidOperationException(
                     $"internal: function \"{activation.Name}\" suspended at the wait at line {x.SuspendedOn!.SourceLine}; " +
                     "analysis (VhdlWaitRules, R2) rejects a function that reaches a wait, so this one was missed");
+            returned = true;
             return x._returned;
         }
-        catch { x.Unwind(); throw; }
-        finally { ctx.Depth = saved; ctx.Frame = current; }
+        finally
+        {
+            // A finally, not catch-and-rethrow: re-throwing at every level of a deep recursion uses up the stack while the
+            // exception is dispatched (the error that says the recursion is too deep would end the process instead).
+            if (!returned) x.Unwind();
+            ctx.Depth = saved;
+            ctx.Frame = current;
+        }
     }
 
     /// <summary>
@@ -302,6 +316,11 @@ internal sealed class Executor
         return located;
     }
 
+    /// <summary>How many statements run between two checks of <see cref="SimulationContext.Stop"/>.</summary>
+    private const int StopCheckEvery = 4096;
+
+    private int _sinceStopCheck;
+
     private RunOutcome Steps()
     {
         _returned = null;
@@ -314,6 +333,13 @@ internal sealed class Executor
                 continue;
             }
             var flow = frame.Body[frame.Pc++].Execute(this);
+            // A loop that never reaches a wait still stops when the run is stopped (a host's time limit): checked every
+            // StopCheckEvery statements, so the check costs nothing measurable and changes no result.
+            if (++_sinceStopCheck >= StopCheckEvery)
+            {
+                _sinceStopCheck = 0;
+                Context.Simulation.Stop.ThrowIfCancellationRequested();
+            }
             switch (flow.Kind)
             {
                 case FlowKind.Suspend:

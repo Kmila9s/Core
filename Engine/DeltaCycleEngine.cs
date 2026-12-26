@@ -468,6 +468,7 @@ public class DeltaCycleEngine : IDisposable
             throw new InvalidOperationException(
                 $"design '{design.Name}' has no architecture: nothing to simulate (add an architecture, or simulate a unit that has one)");
         Simulation = simulation ?? new SimulationContext();
+        Simulation.Stop = _cts.Token;
         _unreadableReals.Clear();
         _context = design.Runtime.StartRun(design, seed ?? RunSeed.Declared, Simulation, Strict);
         _store = _context.Store!;
@@ -575,6 +576,16 @@ public class DeltaCycleEngine : IDisposable
             throw new InvalidOperationException("DeltaCycleEngine must be initialized before running");
         }
         if (EndRequest is not null) return;
+        try { await RunTimeStepCoreAsync(); }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // Stopped inside a statement loop (the executor checks Simulation.Stop): the step ends here, as a stop between
+            // deltas ends it; the run is over and the caller sees the stop as before.
+        }
+    }
+
+    private async Task RunTimeStepCoreAsync()
+    {
 
         await PauseGateAsync();
         if (!RunInstantStart()) return;
