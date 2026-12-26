@@ -21,6 +21,13 @@ public sealed class SimulationContext
     /// <summary>A run's own state.</summary>
     public SimulationContext() => Reports = new ReportBus(Signals);
 
+    /// <summary>
+    /// Cancelled when the run is stopped (<see cref="DeltaCycleEngine.Stop"/>: the host's wall-clock limit, the user): a statement
+    /// loop that never reaches a wait checks it (<see cref="Execution.Executor"/>), so a stop does not wait for the loop to end.
+    /// None outside a run (a load's elaboration).
+    /// </summary>
+    internal CancellationToken Stop { get; set; }
+
     /// <summary>Where what the design prints goes (<c>report</c>, failed assertions, <c>writeline</c> to the console).</summary>
     public ReportBus Reports { get; }
 

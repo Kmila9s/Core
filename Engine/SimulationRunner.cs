@@ -86,8 +86,12 @@ public class SimulationRunner : IDisposable
         return engine.EndRequest?.FailureMessage?.Format(designFile);
     }
 
-    /// <summary>Runs the simulation described by <paramref name="config"/> to completion.</summary>
-    public async Task RunAsync(SimulationConfig config)
+    /// <summary>
+    /// Runs the simulation described by <paramref name="config"/> to completion, or until <see cref="Stop"/> or
+    /// <paramref name="cancellation"/> (the caller's, e.g. a host's time limit: cancelled before the run starts, the run stops at
+    /// once — a <see cref="Stop"/> before the start is not kept, since a runner is reused).
+    /// </summary>
+    public async Task RunAsync(SimulationConfig config, CancellationToken cancellation = default)
     {
         if (_isRunning)
             throw new InvalidOperationException("Simulation is already running.");
@@ -96,7 +100,7 @@ public class SimulationRunner : IDisposable
         Error = null;
         Failure = null;
         _isPaused = false;
-        _cts = new CancellationTokenSource();
+        _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
 
         // Opt-in wall-clock cancel: KMILA_SIM_WALL_TIMEOUT_MS=<ms> (0/unset = off).
         var wallEnv = Environment.GetEnvironmentVariable("KMILA_SIM_WALL_TIMEOUT_MS");
